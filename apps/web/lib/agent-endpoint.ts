@@ -12,6 +12,7 @@ import {
   createOrchestrator,
   InvalidAgentRequest,
   type OrchestratorDeps,
+  promoIntentHandler,
 } from '@socio/agents';
 import {
   type ReplayGuard,
@@ -108,6 +109,11 @@ export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Pr
       analista: analystIntentHandler((merchantId, question) =>
         deps.backend.askAnalyst(merchantId, question),
       ),
+      campanhas: promoIntentHandler({
+        approvals: deps.backend.approvals,
+        data: deps.backend.promoData,
+        ...(deps.now ? { now: deps.now } : {}),
+      }),
       ...deps.orchestrator?.handlers,
     },
   });

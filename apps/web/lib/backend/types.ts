@@ -3,8 +3,10 @@ import type {
   ApprovalService,
   ConversationStore,
   createCatalogPublisher,
+  createPromoPublisher,
   createReviewReplyPublisher,
   MenuDraft,
+  PromoCatalogData,
   ReviewSyncResult,
 } from '@socio/agents';
 
@@ -81,6 +83,7 @@ export interface CookieOptions {
 
 export type CatalogPublisher = ReturnType<typeof createCatalogPublisher>;
 export type ReviewReplyPublisher = ReturnType<typeof createReviewReplyPublisher>;
+export type PromoPublisher = ReturnType<typeof createPromoPublisher>;
 
 /**
  * Tudo que o painel precisa do mundo lá fora. Duas implementações:
@@ -149,6 +152,10 @@ export interface Backend {
   readonly publisher: CatalogPublisher;
   /** Publica resposta de avaliação aprovada (kind review.reply). */
   readonly reviewPublisher: ReviewReplyPublisher;
+  /** Itens com preço/custo e margem mínima da loja (vêm do banco, nunca do payload). */
+  readonly promoData: PromoCatalogData;
+  /** Cria promoção aprovada (kind promo.create). */
+  readonly promoPublisher: PromoPublisher;
   /** Agente Avaliações sobre as avaliações novas: só cria aprovações e alertas. */
   syncReviews(merchantId: string): Promise<ReviewSyncResult>;
 

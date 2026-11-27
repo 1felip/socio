@@ -11,6 +11,7 @@ const NAV = [
   { href: '/cardapio/novo', label: 'Novo cardápio' },
   { href: '/aprovacoes', label: 'Aprovações' },
   { href: '/analista', label: 'Analista' },
+  { href: '/campanhas', label: 'Campanhas' },
   { href: '/custos', label: 'Custos' },
   { href: '/whatsapp', label: 'WhatsApp' },
 ];

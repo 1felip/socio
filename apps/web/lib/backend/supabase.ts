@@ -12,6 +12,7 @@ import {
   askAnalyst,
   createApprovalService,
   createCatalogPublisher,
+  createPromoPublisher,
   createReviewReplyPublisher,
   extractMenu,
   MenuDraft,
@@ -26,6 +27,7 @@ import {
 import { createServerClient, createServiceClient, type DbClient } from '@socio/db';
 import { getIfoodClient, type IfoodClient } from '@socio/ifood-client';
 import { type RunRow, splitAgent } from '../costs.ts';
+import { supabasePromoData } from './promo-data.ts';
 import { monthStart, publishedItems } from './stats.ts';
 import type { Backend, CookieJar, MenuUpload, MerchantRef, UploadStatus } from './types.ts';
 
@@ -125,8 +127,18 @@ export function createSupabaseBackend(cookies: SupabaseCookieAdapter, _jar: Cook
     resolveIfoodMerchantId,
   });
 
+  const promoData = supabasePromoData(admin);
+  const promoPublisher = createPromoPublisher({
+    approvals,
+    ifood,
+    data: promoData,
+    resolveIfoodMerchantId,
+  });
+
   return {
     mode: 'supabase',
+    promoData,
+    promoPublisher,
     get conversations() {
       return new SupabaseConversationStore(admin());
     },

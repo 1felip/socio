@@ -1,11 +1,25 @@
-import { CATALOG_PUBLISH, CatalogPublishPayload } from '@socio/agents';
+import {
+  CATALOG_PUBLISH,
+  CatalogPublishPayload,
+  PROMO_CREATE,
+  PromoCreatePayload,
+  type SimulateResult,
+  simulatePromo,
+} from '@socio/agents';
 import { notFound } from 'next/navigation';
+import { PromoSimulation } from '@/components/promo-simulation';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { formatDateTime, KIND_LABEL, STATUS_LABEL, STATUS_VARIANT } from '@/lib/approval-labels';
 import { formatBRL } from '@/lib/money';
 import { requireMerchant } from '@/lib/session';
 import { DecisionButtons } from './decision-buttons';
+
+/** "2026-11-28" → "28/11". */
+function formatDay(iso: string): string {
+  const [, m, d] = iso.split('-');
+  return `${d}/${m}`;
+}
 
 export default async function ApprovalPage({
   params,
@@ -25,6 +39,21 @@ export default async function ApprovalPage({
   const target = payload?.success ? await backend.catalogTarget(merchant.id) : null;
   const targetName = (cid: string) => target?.categories.find((c) => c.id === cid)?.name ?? cid;
 
+  // Promoção: simula de novo com os dados atuais (é o que o publisher vai checar ao aprovar).
+  const promo =
+    approval.kind === PROMO_CREATE ? PromoCreatePayload.safeParse(approval.payload) : null;
+  let promoSim: SimulateResult | null = null;
+  if (promo?.success) {
+    const items = await backend.promoData.resolveItems(merchant.id, promo.data.itemIds);
+    if (items.length === promo.data.itemIds.length) {
+      promoSim = simulatePromo({
+        items,
+        discountPct: promo.data.discountPct,
+        minMarginPct: await backend.promoData.resolveMinMarginPct(merchant.id),
+      });
+    }
+  }
+
   const canDecide = approval.status === 'pending' && merchant.role === 'owner';
 
   return (
@@ -34,7 +63,9 @@ export default async function ApprovalPage({
           role="status"
           className="rounded-md bg-emerald-100 p-3 text-sm text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100"
         >
-          Publicado: {Number(n) === 1 ? '1 item' : `${Number(n) || 0} itens`} no cardápio.
+          {approval.kind === PROMO_CREATE
+            ? 'Promoção criada na loja.'
+            : `Publicado: ${Number(n) === 1 ? '1 item' : `${Number(n) || 0} itens`} no cardápio.`}
         </p>
       )}
       {feito === 'recusado' && approval.status === 'rejected' && (
@@ -53,7 +84,29 @@ export default async function ApprovalPage({
       </div>
 
       <h2 className="text-base font-semibold">O que vai ser publicado</h2>
-      {payload?.success ? (
+      {promo?.success ? (
+        <Card className="space-y-3">
+          <p className="text-sm">
+            <span className="font-medium">{promo.data.name}</span>: {promo.data.discountPct}% off,
+            de {formatDay(promo.data.startDate)} a {formatDay(promo.data.endDate)}.
+          </p>
+          {promoSim ? (
+            <>
+              {!promoSim.ok && (
+                <p role="alert" className="text-sm text-red-600">
+                  Com o custo e a margem de hoje, esta promoção fura a margem mínima. Se aprovar,
+                  ela não vai ser criada.
+                </p>
+              )}
+              <PromoSimulation sim={promoSim} />
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Algum item saiu do cardápio. Recuse e peça uma nova.
+            </p>
+          )}
+        </Card>
+      ) : payload?.success ? (
         payload.data.draft.categories.map((cat, ci) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: lista só de leitura, payload congelado.
           <section key={`${cat.name}-${ci}`} className="space-y-2">

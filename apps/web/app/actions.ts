@@ -1,13 +1,16 @@
 'use server';
 
-import type { AnalystAnswer } from '@socio/agents';
+import type { AnalystAnswer, SimulateResult } from '@socio/agents';
 import { revalidatePath } from 'next/cache';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import {
   askAnalystQuestion,
   decide,
+  promoPayloadFromForm,
+  proposePromoFor,
   saveWhatsAppPhone,
+  simulatePromoFor,
   submitDraft,
   uploadMenuPhoto,
 } from '@/lib/flows';
@@ -158,4 +161,23 @@ export async function saveWhatsAppAction(
   revalidatePath('/whatsapp');
   if (!res.value.code) return { message: 'Número removido.' };
   return { message: 'Falta só confirmar.', code: res.value.code };
+}
+
+export interface PromoFormState {
+  error?: string;
+  simulation?: SimulateResult;
+}
+
+/** Campanhas: `op=simulate` só calcula; `op=propose` cria a aprovação e abre a tela dela. */
+export async function promoAction(_prev: PromoFormState, form: FormData): Promise<PromoFormState> {
+  const { backend, user, merchant } = await requireMerchant();
+  const input = promoPayloadFromForm(form);
+  if (form.get('op') !== 'propose') {
+    const res = await simulatePromoFor(backend, user, merchant.id, input);
+    return res.ok ? { simulation: res.value } : { error: res.error };
+  }
+  const res = await proposePromoFor(backend, user, merchant.id, input);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/', 'layout');
+  redirect(`/aprovacoes/${encodeURIComponent(res.value.id)}`);
 }

@@ -5,8 +5,10 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  catalogPromoData,
   createApprovalService,
   createCatalogPublisher,
+  createPromoPublisher,
   createReviewReplyPublisher,
   demoAnalystAnswer,
   demoAnalyzeReview,
@@ -33,6 +35,17 @@ export const DEMO_SESSION_COOKIE = 'socio_demo_session';
 export const DEMO_OWNER_EMAIL = 'dono@socio.demo';
 export const DEMO_STAFF_EMAIL = 'equipe@socio.demo';
 export const DEMO_DEFAULT_PASSWORD = 'socio-demo';
+
+/**
+ * Custo dos itens do mock (o iFood não guarda custo). Com margem mínima de 30%, a Margherita
+ * aguenta até 37% off e a Calabresa (já com preço reduzido) só até 16%.
+ */
+export const DEMO_ITEM_COSTS: Record<string, number> = {
+  'item-margherita': 2400,
+  'item-calabresa': 2900,
+  'item-guarana': 700,
+};
+export const DEMO_MIN_MARGIN_PCT = 30;
 
 /** Custo simulado de uma leitura de cardápio (visão + padronização). */
 const DEMO_RUN_COST_USD = 0.0042;
@@ -130,6 +143,19 @@ export function createDemoBackend(state: DemoState, jar: CookieJar): Backend {
     resolveIfoodMerchantId,
   });
 
+  const promoData = catalogPromoData({
+    ifood: state.ifood,
+    resolveIfoodMerchantId,
+    costs: DEMO_ITEM_COSTS,
+    minMarginPct: DEMO_MIN_MARGIN_PCT,
+  });
+  const promoPublisher = createPromoPublisher({
+    approvals,
+    ifood: state.ifood,
+    data: promoData,
+    resolveIfoodMerchantId,
+  });
+
   const publicUpload = (u: MenuUpload & { photo: Uint8Array }): MenuUpload => {
     const { photo: _photo, ...rest } = u;
     return structuredClone(rest);
@@ -141,6 +167,8 @@ export function createDemoBackend(state: DemoState, jar: CookieJar): Backend {
     approvals,
     publisher,
     reviewPublisher,
+    promoData,
+    promoPublisher,
 
     syncReviews(merchantId) {
       // Sem modelo no demo: classificação por palavra-chave e resposta no modelo seguro.

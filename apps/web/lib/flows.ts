@@ -11,11 +11,19 @@ import {
   ApprovalError,
   CATALOG_PUBLISH,
   CatalogPublishError,
+  checkPromoMargin,
+  PROMO_CREATE,
+  PromoCreatePayload,
+  PromoMarginError,
   proposeCatalogPublish,
+  proposePromoCreate,
   REVIEW_REPLY,
   ReviewReplyError,
+  type SimulateResult,
+  simulatePromo,
 } from '@socio/agents';
 import { normalizePhone } from '@socio/whatsapp';
+import { ZodError } from 'zod';
 import type {
   Backend,
   MenuImage,
@@ -146,8 +154,21 @@ export async function decideFor(
     if (decision === 'reject') return ok({ approval: await backend.approvals.reject(d) });
 
     // Só aprova o que o painel sabe executar: o token não pode se perder.
-    if (current.kind !== CATALOG_PUBLISH && current.kind !== REVIEW_REPLY) {
+    if (
+      current.kind !== CATALOG_PUBLISH &&
+      current.kind !== REVIEW_REPLY &&
+      current.kind !== PROMO_CREATE
+    ) {
       return fail('Este tipo de aprovação ainda é feito pelo WhatsApp.');
+    }
+    if (current.kind === PROMO_CREATE) {
+      // Custo ou margem mínima podem ter mudado desde a proposta: recusa antes de gastar o token.
+      const payload = PromoCreatePayload.safeParse(current.payload);
+      if (!payload.success) return fail('Promoção inválida. Peça uma nova ao Sócio.');
+      if (payload.data.endDate < new Date().toISOString().slice(0, 10)) {
+        return fail('O período da promoção já terminou. Peça uma nova ao Sócio.');
+      }
+      await checkPromoMargin(backend.promoData, merchantId, payload.data);
     }
     const { approval, token } = await backend.approvals.approve(d);
     const input = {
@@ -156,6 +177,11 @@ export async function decideFor(
       approvalToken: token,
       payload: approval.payload,
     };
+    if (approval.kind === PROMO_CREATE) {
+      await backend.promoPublisher.create(input);
+      const done = (await backend.approvals.get(approval.id, merchantId)) ?? approval;
+      return ok({ approval: done });
+    }
     if (approval.kind === REVIEW_REPLY) {
       await backend.reviewPublisher.publish(input);
       const done = (await backend.approvals.get(approval.id, merchantId)) ?? approval;
@@ -168,11 +194,86 @@ export async function decideFor(
     if (
       err instanceof ApprovalError ||
       err instanceof CatalogPublishError ||
-      err instanceof ReviewReplyError
+      err instanceof ReviewReplyError ||
+      err instanceof PromoMarginError
     ) {
       return fail(err.message);
     }
     return fail('Deu um problema ao publicar. Confere a fila de aprovações e tenta de novo.');
+  }
+}
+
+/** Lê o formulário de promoção do painel. Itens vêm como `item` repetido. */
+export function promoPayloadFromForm(form: FormData): unknown {
+  return {
+    name: String(form.get('name') ?? '').trim(),
+    discountPct: Number(form.get('discountPct')),
+    itemIds: form.getAll('item').map(String),
+    startDate: String(form.get('startDate') ?? ''),
+    endDate: String(form.get('endDate') ?? ''),
+  };
+}
+
+function promoProblem(err: unknown): string | null {
+  if (err instanceof PromoMarginError) return err.message;
+  if (err instanceof ZodError) {
+    const custom = err.issues.find((i) => i.code === 'custom');
+    if (custom) return custom.message;
+    const field = String(err.issues[0]?.path[0] ?? '');
+    const LABEL: Record<string, string> = {
+      name: 'Dê um nome para a promoção.',
+      discountPct: 'O desconto precisa ser um número inteiro entre 1% e 70%.',
+      itemIds: 'Escolha pelo menos um item.',
+      startDate: 'Escolha a data de início.',
+      endDate: 'Escolha a data de fim.',
+    };
+    return LABEL[field] ?? 'Confira os campos da promoção.';
+  }
+  return null;
+}
+
+/** Simula a promoção com custo e margem do banco. Qualquer membro; não escreve nada. */
+export async function simulatePromoFor(
+  backend: Backend,
+  user: SessionUser,
+  merchantId: string,
+  input: unknown,
+): Promise<FlowResult<SimulateResult>> {
+  if (!(await membership(backend, user, merchantId))) return fail('Loja não encontrada.');
+  const payload = PromoCreatePayload.safeParse(input);
+  if (!payload.success) return fail(promoProblem(payload.error) ?? 'Confira os campos.');
+  const items = await backend.promoData.resolveItems(merchantId, payload.data.itemIds);
+  if (items.length !== payload.data.itemIds.length) return fail('Item não encontrado na loja.');
+  return ok(
+    simulatePromo({
+      items,
+      discountPct: payload.data.discountPct,
+      minMarginPct: await backend.promoData.resolveMinMarginPct(merchantId),
+    }),
+  );
+}
+
+/** Pede aprovação da promoção. Recusa (sem criar aprovação) se furar a margem mínima. */
+export async function proposePromoFor(
+  backend: Backend,
+  user: SessionUser,
+  merchantId: string,
+  input: unknown,
+): Promise<FlowResult<Approval>> {
+  if (!(await membership(backend, user, merchantId))) return fail('Loja não encontrada.');
+  const payload = PromoCreatePayload.safeParse(input);
+  if (!payload.success) return fail(promoProblem(payload.error) ?? 'Confira os campos.');
+  try {
+    const { approval } = await proposePromoCreate(backend.approvals, backend.promoData, {
+      merchantId,
+      payload: payload.data,
+      requestedBy: `user:${user.id}`,
+    });
+    return ok(approval);
+  } catch (err) {
+    const problem = promoProblem(err);
+    if (problem) return fail(problem);
+    return fail('Não consegui pedir a aprovação agora. Tente de novo em instantes.');
   }
 }
 

@@ -14,6 +14,8 @@ import {
   askAnalystQuestion,
   decide,
   MAX_ANALYST_QUESTION,
+  proposePromoFor,
+  simulatePromoFor,
   sniffImageType,
   submitDraft,
   uploadMenuPhoto,
@@ -214,6 +216,61 @@ describe('analista (demo)', () => {
       ok: false,
       error: 'Loja não encontrada.',
     });
+  });
+});
+
+describe('campanhas (demo)', () => {
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const promo = (discountPct: number, itemIds = ['item-margherita']) => ({
+    name: 'Fim de semana da pizza',
+    discountPct,
+    itemIds,
+    startDate: day(1),
+    endDate: day(3),
+  });
+
+  it('simula → pede aprovação → dono aprova → promoção no mock', async () => {
+    const { backend, user, merchantId } = await login(state, DEMO_OWNER_EMAIL);
+    const sim = await simulatePromoFor(backend, user, merchantId, promo(20));
+    expect(sim.ok && sim.value.ok).toBe(true);
+    expect(await state.ifood.listPromotions(DEMO_MERCHANT_ID)).toHaveLength(0);
+
+    const proposed = await proposePromoFor(backend, user, merchantId, promo(20));
+    if (!proposed.ok) throw new Error(proposed.error);
+    expect(await state.ifood.listPromotions(DEMO_MERCHANT_ID)).toHaveLength(0);
+
+    const res = await decide(backend, user, merchantId, proposed.value.id, 'approve');
+    expect(res.ok && res.value.approval.status).toBe('executed');
+    const promos = await state.ifood.listPromotions(DEMO_MERCHANT_ID);
+    expect(promos).toHaveLength(1);
+    expect(promos[0]).toMatchObject({ discountPercent: 20, itemIds: ['item-margherita'] });
+  });
+
+  it('recusa promoção que fura a margem mínima, sem criar aprovação', async () => {
+    const { backend, user, merchantId } = await login(state, DEMO_OWNER_EMAIL);
+    const sim = await simulatePromoFor(backend, user, merchantId, promo(30, ['item-calabresa']));
+    expect(sim.ok && sim.value.ok).toBe(false);
+    const res = await proposePromoFor(backend, user, merchantId, promo(30, ['item-calabresa']));
+    expect(res.ok).toBe(false);
+    expect(await backend.approvals.list(merchantId, 'pending')).toHaveLength(0);
+  });
+
+  it('valida campos com mensagem em pt-BR e equipe não aprova', async () => {
+    const staff = await login(state, DEMO_STAFF_EMAIL);
+    const bad = await proposePromoFor(staff.backend, staff.user, staff.merchantId, promo(0));
+    expect(bad.ok ? '' : bad.error).toMatch(/entre 1% e 70%/);
+    const proposed = await proposePromoFor(staff.backend, staff.user, staff.merchantId, promo(10));
+    if (!proposed.ok) throw new Error(proposed.error);
+    const res = await decide(
+      staff.backend,
+      staff.user,
+      staff.merchantId,
+      proposed.value.id,
+      'approve',
+    );
+    expect(res.ok).toBe(false);
+    expect(await state.ifood.listPromotions(DEMO_MERCHANT_ID)).toHaveLength(0);
   });
 });
 
