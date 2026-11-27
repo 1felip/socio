@@ -219,6 +219,17 @@ export function createDemoBackend(state: DemoState, jar: CookieJar): Backend {
       state.inboundSeen.delete(messageId);
     },
 
+    async purgeInboundMessages(before) {
+      let n = 0;
+      for (const [id, at] of state.inboundSeen) {
+        if (at < before) {
+          state.inboundSeen.delete(id);
+          n++;
+        }
+      }
+      return n;
+    },
+
     async whatsAppStatusFor(userId, merchantId) {
       const m = state.members.find((x) => x.userId === userId && x.merchantId === merchantId);
       return { phone: m?.whatsappPhone ?? null, verified: Boolean(m?.whatsappVerifiedAt) };

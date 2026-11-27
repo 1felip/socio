@@ -11,13 +11,24 @@ import {
   submitDraft,
   uploadMenuPhoto,
 } from '@/lib/flows';
-import { limitByIp, rateLimitMessage } from '@/lib/rate-limit';
+import { limitByIp, limitByKey, type RateBucket, rateLimitMessage } from '@/lib/rate-limit';
 import { readSampleMenu } from '@/lib/sample-menu';
 import { getBackend, MERCHANT_COOKIE, requireContext, requireMerchant } from '@/lib/session';
 
 export interface FormState {
   error?: string;
   message?: string;
+}
+
+/**
+ * Chamada que gasta modelo: limite por IP e também por loja (vários navegadores ou IPs na
+ * mesma loja somam no mesmo balde). Devolve a mensagem de erro, ou null se pode seguir.
+ */
+async function modelBudget(bucket: RateBucket, merchantId: string): Promise<string | null> {
+  const byIp = limitByIp(await headers(), bucket);
+  if (!byIp.ok) return rateLimitMessage(byIp.retryAfter);
+  const byMerchant = limitByKey(`merchant:${merchantId}`, 'merchant');
+  return byMerchant.ok ? null : rateLimitMessage(byMerchant.retryAfter);
 }
 
 export async function signInAction(_prev: FormState, form: FormData): Promise<FormState> {
@@ -47,8 +58,8 @@ export async function selectMerchantAction(form: FormData): Promise<void> {
 
 export async function uploadMenuAction(_prev: FormState, form: FormData): Promise<FormState> {
   const { backend, user, merchant } = await requireMerchant();
-  const rate = limitByIp(await headers(), 'upload');
-  if (!rate.ok) return { error: rateLimitMessage(rate.retryAfter) };
+  const limited = await modelBudget('upload', merchant.id);
+  if (limited) return { error: limited };
   const file = form.get('photo');
   if (!(file instanceof File) || file.size === 0) return { error: 'Escolha uma foto do cardápio.' };
   const data = new Uint8Array(await file.arrayBuffer());
@@ -107,8 +118,8 @@ export async function askAnalystAction(
   form: FormData,
 ): Promise<AnalystFormState> {
   const { backend, user, merchant } = await requireMerchant();
-  const rate = limitByIp(await headers(), 'model');
-  if (!rate.ok) return { error: rateLimitMessage(rate.retryAfter) };
+  const limited = await modelBudget('model', merchant.id);
+  if (limited) return { error: limited };
   const question = String(form.get('question') ?? '');
   const res = await askAnalystQuestion(backend, user, merchant.id, question);
   if (!res.ok) return { error: res.error };
@@ -120,8 +131,8 @@ export async function askAnalystAction(
 /** Botão "usar foto de exemplo": mesmo fluxo do upload, com a foto versionada em public/samples. */
 export async function sampleMenuAction(_prev: FormState, _form: FormData): Promise<FormState> {
   const { backend, user, merchant } = await requireMerchant();
-  const rate = limitByIp(await headers(), 'upload');
-  if (!rate.ok) return { error: rateLimitMessage(rate.retryAfter) };
+  const limited = await modelBudget('upload', merchant.id);
+  if (limited) return { error: limited };
   const data = readSampleMenu();
   if (!data) return { error: 'A foto de exemplo não está disponível agora.' };
   const res = await uploadMenuPhoto(backend, user, merchant.id, data);

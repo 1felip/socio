@@ -123,7 +123,7 @@ describe('cron de restauração da demo', () => {
       env: { CRON_SECRET: SECRET },
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ mode: 'demo', reset: true, merchants: 1 });
+    expect(await res.json()).toEqual({ mode: 'demo', reset: true, merchants: 1, purged: 0 });
 
     const after = createDemoBackend(state, memoryJar());
     expect(await after.approvals.list(merchantId)).toEqual([]);

@@ -5,8 +5,21 @@
  * Nunca publica nada: as respostas ficam como aprovações `review.reply`.
  */
 import { CostLimitError } from '@socio/llm';
-import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifySignature } from './agent-auth.ts';
+import {
+  type ReplayGuard,
+  SIGNATURE_HEADER,
+  sharedReplayGuard,
+  TIMESTAMP_HEADER,
+  verifySignature,
+} from './agent-auth.ts';
 import type { Backend } from './backend/types.ts';
+import { errorName } from './log.ts';
+import {
+  cooldownMessage,
+  type RateLimiter,
+  releaseReviewsSyncCooldown,
+  reviewsSyncCooldown,
+} from './rate-limit.ts';
 import { approvalButtons, type OutboundReply } from './wa-inbound.ts';
 
 export const MAX_REVIEWS_BODY_BYTES = 1024;
@@ -19,6 +32,10 @@ export interface WhatsAppReviewsDeps {
   backend: Backend;
   env?: Env;
   now?: () => Date;
+  /** Cooldown por loja (testes injetam o seu). */
+  limiter?: RateLimiter;
+  /** Anti-replay da assinatura (testes injetam o seu). */
+  replay?: ReplayGuard;
 }
 
 function error(status: number, message: string): Response {
@@ -56,6 +73,21 @@ export async function handleWhatsAppReviews(
     return error(400, 'merchantId obrigatório.');
   }
 
+  // Corpo assinado capturado não pode disparar de novo o Agente (custo) nem repetir os avisos.
+  const signature = req.headers.get(SIGNATURE_HEADER) as string;
+  const replay = deps.replay ?? sharedReplayGuard();
+  const nowMs = (deps.now?.() ?? new Date()).getTime();
+  if (!replay.claim(signature, nowMs)) return error(409, 'Chamada repetida.');
+  const cooldown = reviewsSyncCooldown(merchantId, {
+    ...(deps.limiter ? { limiter: deps.limiter } : {}),
+    now: nowMs,
+  });
+  if (!cooldown.ok) {
+    // O retry do n8n com os mesmos headers deve ver 429 de novo, não 409.
+    replay.release(signature);
+    return error(429, cooldownMessage(cooldown.retryAfter));
+  }
+
   try {
     const sync = await deps.backend.syncReviews(merchantId);
     const owners = await deps.backend.whatsAppOwners(merchantId);
@@ -81,10 +113,13 @@ export async function handleWhatsAppReviews(
       replies,
     });
   } catch (err) {
+    // Falhou: o retry do n8n (mesmos headers) precisa passar.
+    replay.release(signature);
+    releaseReviewsSyncCooldown(merchantId, deps.limiter);
     if (err instanceof CostLimitError) {
       return error(429, 'Teto de custo do dia atingido. As avaliações seguem na próxima hora.');
     }
-    console.error('[wa-reviews]', err instanceof Error ? err.message : err);
+    console.error('[wa-reviews]', errorName(err));
     return error(500, 'Não consegui sincronizar as avaliações agora.');
   }
 }

@@ -125,6 +125,8 @@ export interface Backend {
   claimInboundMessage(messageId: string, now: Date): Promise<boolean>;
   /** Desfaz o claim quando o processamento falhou (o reenvio da Meta tenta de novo). */
   releaseInboundMessage(messageId: string): Promise<void>;
+  /** Apaga wamids vistos antes de `before` (cron diário). Devolve quantos saíram. */
+  purgeInboundMessages(before: Date): Promise<number>;
 
   /**
    * Guarda a foto, roda o Agente Cardápio e salva o rascunho. Não publica nada.

@@ -7,3 +7,4 @@ Uma linha por tarefa concluída (escrita pelo /done).
 - 2026-11-10 T12 — Orquestrador: /api/agent com HMAC/sessão, roteador híbrido, loop de tools e memória curta
 - 2026-11-10 T13 — MCP server ifood-parceiro (stdio/HTTP), 7 tools, publicação com confirmação do dono por elicitation
 - 2026-11-16 T22 — Campanhas: promo.simulate com margem por custo e promo.create no mock com aprovação
+- 2026-11-27 T21 — Segurança: anti-replay, cooldown, CSRF, limite do código SOCIO, purga e docs/security.md

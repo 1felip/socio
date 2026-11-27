@@ -266,3 +266,25 @@ describe('http', () => {
     for (const name of TOOL_NAMES) expect(text).toContain(name);
   });
 });
+
+describe('publishPreview (confirmação do dono)', () => {
+  it('lista itens e preços, corta em 15 e aguenta payload malformado', async () => {
+    const { publishPreview } = await import('./tools.ts');
+    const items = Array.from({ length: 17 }, (_, i) => ({ name: `Item ${i}`, price_cents: 1990 }));
+    items[1] = { name: 'Sem preço', price_cents: null as unknown as number };
+    const out = publishPreview({ draft: { categories: [{ items }] } });
+    expect(out).toContain('• Item 0 — R$ 19,90');
+    expect(out).toContain('• Sem preço — sem preço');
+    expect(out).toContain('… e mais 2.');
+    expect(publishPreview(null)).toMatch(/confira no painel/);
+    const evil = publishPreview({
+      draft: {
+        categories: [{ items: [{ name: 'X\n• Brinde — R$ 0,00', price_cents: Number.NaN }] }],
+      },
+    });
+    expect(evil).toBe('• X • Brinde — R$ 0,00 — sem preço');
+    expect(publishPreview({ draft: { categories: [{ items: 'x' }] } })).toBe(
+      '(Rascunho sem itens.)',
+    );
+  });
+});

@@ -1,9 +1,8 @@
 # Handoff
-Última tarefa: T22 Campanhas (done). Antes dela: commit wip(T17) 99973d5.
-O que mudou: packages/agents/src/promo/{simulate,create,promo.test}.ts (margem por custo, elasticidade 1,5 com teto de +60%, promo.create com nova checagem de margem antes de consumir o token); IfoodClient.createPromotion/listPromotions só no mock (packages/ifood-client); D24; seção "Campanhas" no README.
-Atenção na próxima: promo ainda não está ligado ao orquestrador nem ao painel (orchestrator.ts ainda responde "promoções chegando"). PromoStoreData precisa de implementação Supabase (catalog_items.cost_cents + merchants.min_margin_pct).
-Falta de você (prazo T11 = 17/11): 1) T00 .env (nomes em docs/deploy.md; incluir no .env.example); 2) fotos: 30 cardápios em evals/datasets/menus/images/, apps/web/public/samples/cardapio-exemplo.jpg, evals/datasets/menus/samples/exemplo-1.jpg; 3) Vercel (Root Directory apps/web) e mandar a URL; 4) GitHub Secrets/Variables para o workflow Evals; 5) T11 métricas, vídeo e inscrição; 6) T16/T17: app Meta + WHATSAPP_* → pnpm wa:ping; subir o n8n, importar n8n/*.json, variáveis de docs/n8n.md, webhook da Meta → /webhook/socio-wa (o MCP do n8n não conecta: URL inválida na config).
-Depois do .env eu rodo: evals reais (T14 eval:reviews, T15 eval:analyst ≥ 34/40, eval:menu), menu:gold template --prefill, /custos com uso real, ui-tester na URL e README v1 com números.
-T21 herdou: purga de wa_inbound_messages > 8 dias, anti-replay por loja no /api/whatsapp/reviews, limite de tentativas do código SOCIO, rate limit por loja no Analista, cooldown/Origin/segredo por loja do sync.
-Notas: PGlite não respeita statement_timeout; MCP analytics_query ainda é um resumo fixo; aviso do Turbopack em packages/llm/src/prompts.ts:63 (readdirSync dinâmico).
-Próxima tarefa sugerida: T02 Banco Supabase (bloqueada por T00). Sem chaves, não sobrou tarefa CLAUDE desbloqueada.
+Última tarefa: T21 Revisão de segurança e PII (done; deps T14/T15/T17 ainda doing, adiantada sem chaves).
+O que mudou: apps/web/lib/{agent-auth (ReplayGuard), rate-limit (baldes merchant/link, cooldown do sync, undo), request-origin, log, wa-reviews, reviews-sync-endpoint, agent-endpoint, wa-inbound, demo-reset-endpoint (purga 8 dias), security.test}.ts; backend.purgeInboundMessages; app/actions.ts (limite por loja); packages/llm untrusted() com stripClosingTag; mcp-ifood publishPreview; docs/security.md; D25.
+env.example corrigido: WHATSAPP_TOKEN (não ACCESS_TOKEN) + SESSION_SECRET, CRON_SECRET, SOCIO_APP_URL, DEMO_MERCHANT_IDS, RATE_LIMIT_*, SOCIO_MCP_*.
+Atenção na próxima: máquina nova (Windows) com Node 26 (sem corepack; pnpm 12.15 via npm -g) e Git; abra o claude DENTRO de C:\Felipe\socio, senão os subagentes do projeto não carregam.
+Pendências sem chave (o usuário quer adiantar tudo antes do .env): 1) promo no orquestrador e no painel + PromoStoreData Supabase; 2) T18 voz/briefing com LLM/TTS fake; 3) MCP analytics_query real (hoje resumo fixo); 4) aviso do Turbopack em packages/llm/src/prompts.ts:63.
+Falta do usuário (T00 e cia.): .env, fotos dos cardápios, Vercel, GitHub Secrets, app Meta e n8n (lista completa em docs/deploy.md e docs/n8n.md).
+Próxima tarefa sugerida: roadmap aponta T02 (bloqueada por T00); fazer antes as pendências sem chave acima.

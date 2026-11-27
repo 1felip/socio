@@ -13,9 +13,17 @@ import {
   InvalidAgentRequest,
   type OrchestratorDeps,
 } from '@socio/agents';
-import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifySignature } from './agent-auth.ts';
+import {
+  type ReplayGuard,
+  SIGNATURE_HEADER,
+  sharedReplayGuard,
+  TIMESTAMP_HEADER,
+  verifySignature,
+} from './agent-auth.ts';
 import type { Backend } from './backend/types.ts';
-import { limitByIp, type RateLimiter, rateLimitMessage } from './rate-limit.ts';
+import { errorName } from './log.ts';
+import { limitByIp, limitByKey, type RateLimiter, rateLimitMessage } from './rate-limit.ts';
+import { isSameOrigin } from './request-origin.ts';
 
 export const MAX_BODY_BYTES = 16 * 1024;
 
@@ -33,6 +41,8 @@ export interface AgentEndpointDeps {
   orchestrator?: Partial<Pick<OrchestratorDeps, 'handlers' | 'limits'>>;
   /** Rate limit por IP do caminho do painel (testes injetam o seu). */
   limiter?: RateLimiter;
+  /** Anti-replay da assinatura do n8n (testes injetam o seu). */
+  replay?: ReplayGuard;
 }
 
 export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Promise<Response> {
@@ -56,6 +66,7 @@ export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Pr
   let input = body as Record<string, unknown>;
 
   const signature = req.headers.get(SIGNATURE_HEADER);
+  const replay = deps.replay ?? sharedReplayGuard();
   if (signature !== null) {
     const check = verifySignature({
       secret: env.N8N_WEBHOOK_SECRET,
@@ -65,12 +76,16 @@ export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Pr
       ...(deps.now ? { now: deps.now() } : {}),
     });
     if (!check.ok) return error(401, 'Assinatura inválida.');
+    // Mensagem assinada capturada não roda o orquestrador de novo (custo, aprovações duplicadas).
+    if (!replay.claim(signature, (deps.now?.() ?? new Date()).getTime())) {
+      return error(409, 'Chamada repetida.');
+    }
   } else {
+    // Painel usa cookie: POST vindo de outro site é CSRF, mesmo com sessão válida.
+    if (!isSameOrigin(req)) return error(403, 'Origem não permitida.');
     // n8n assinado não passa aqui: o limite é para quem chega pelo navegador.
-    const rate = limitByIp(req.headers, 'model', {
-      env,
-      ...(deps.limiter ? { limiter: deps.limiter } : {}),
-    });
+    const limits = { env, ...(deps.limiter ? { limiter: deps.limiter } : {}) };
+    const rate = limitByIp(req.headers, 'model', limits);
     if (!rate.ok) return error(429, rateLimitMessage(rate.retryAfter));
     const user = await deps.backend.currentUser();
     if (!user) return error(401, 'Faça login.');
@@ -78,6 +93,9 @@ export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Pr
     if (!merchants.some((m) => m.id === input.merchantId)) {
       return error(403, 'Você não tem acesso a essa loja.');
     }
+    // Além do IP: vários navegadores na mesma loja somam no balde da loja.
+    const perMerchant = limitByKey(`merchant:${String(input.merchantId)}`, 'merchant', limits);
+    if (!perMerchant.ok) return error(429, rateLimitMessage(perMerchant.retryAfter));
     input = { ...input, channel: 'panel', externalRef: user.id };
   }
 
@@ -97,7 +115,9 @@ export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Pr
     return Response.json(await orchestrator.handle(input));
   } catch (err) {
     if (err instanceof InvalidAgentRequest) return error(400, err.message);
-    console.error('[api/agent]', err instanceof Error ? err.message : err);
+    // Falha transitória: o retry do n8n (mesmos headers) precisa passar.
+    if (signature !== null) replay.release(signature);
+    console.error('[api/agent]', errorName(err));
     return error(500, 'Não consegui responder agora. Tente de novo em instantes.');
   }
 }

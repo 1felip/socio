@@ -13,6 +13,7 @@ import {
   loadPrompt,
   maskPII,
   renderPrompt,
+  untrusted,
 } from '@socio/llm';
 import { z } from 'zod';
 import type { ApprovalService } from '../approvals/service.ts';
@@ -112,7 +113,7 @@ function chatHandler(deps: OrchestratorDeps, limits: LoopLimits): IntentHandler 
       })),
       {
         role: 'user' as const,
-        content: `<mensagem>\n${maskPII(request.text ?? '').replaceAll('</mensagem>', '')}\n</mensagem>`,
+        content: untrusted('mensagem', request.text ?? ''),
       },
     ];
     const r = await generateWithTools({
@@ -208,7 +209,8 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       } catch (err) {
         if (err instanceof CostLimitError) out = { text: err.userMessage };
         else {
-          console.error('[orchestrator]', err instanceof Error ? err.message : err);
+          // Só o nome: mensagens de banco e provedor podem citar trechos da conversa.
+          console.error('[orchestrator]', err instanceof Error ? err.name : typeof err);
           out = { text: MESSAGES.failed };
         }
       }

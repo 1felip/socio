@@ -90,8 +90,23 @@ function rt(): Runtime {
 /** Texto de terceiros (avaliação, mensagem, OCR): mascara PII e delimita. Nunca é instrução. */
 export function untrusted(tag: string, text: string, names?: readonly string[]): string {
   const safeTag = tag.replace(/[^a-z_]/gi, '');
-  const body = maskPII(text, names ? { names } : {}).replaceAll(`</${safeTag}>`, '');
+  const body = stripClosingTag(maskPII(text, names ? { names } : {}), safeTag);
   return `<${safeTag}>\n${body}\n</${safeTag}>`;
+}
+
+/**
+ * Tira o fechamento do delimitador até não sobrar nenhum: uma passada só deixaria
+ * `</rev</review>iew>` virar `</review>`. Ignora caixa e espaços (`</ REVIEW >`).
+ * Não escapa todo `<`: SQL e JSON passam por aqui e usam o caractere legitimamente.
+ */
+export function stripClosingTag(text: string, tag: string): string {
+  const re = new RegExp(`<\\s*/\\s*${tag}\\s*>`, 'gi');
+  let out = text;
+  for (let prev = ''; prev !== out; ) {
+    prev = out;
+    out = out.replace(re, '');
+  }
+  return out;
 }
 
 function buildMessages(opts: CallOptions): ModelMessage[] {

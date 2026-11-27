@@ -246,6 +246,16 @@ export function createSupabaseBackend(cookies: SupabaseCookieAdapter, _jar: Cook
       if (error) throw new Error(`wa_inbound_messages: ${error.message}`);
     },
 
+    async purgeInboundMessages(before) {
+      // Índice em received_at (migration T17): delete por faixa, sem varrer a tabela.
+      const { error, count } = await admin()
+        .from('wa_inbound_messages')
+        .delete({ count: 'exact' })
+        .lt('received_at', before.toISOString());
+      if (error) throw new Error(`wa_inbound_messages: ${error.message}`);
+      return count ?? 0;
+    },
+
     async whatsAppStatusFor(userId, merchantId) {
       const { data, error } = await user
         .from('merchant_members')

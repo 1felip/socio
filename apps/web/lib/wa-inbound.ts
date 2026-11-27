@@ -38,6 +38,7 @@ import {
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifySignature } from './agent-auth.ts';
 import type { Backend, WhatsAppMember } from './backend/types.ts';
 import { confirmWhatsAppFromMessage, decideFor, MAX_PHOTO_BYTES, sniffImageType } from './flows.ts';
+import { errorName } from './log.ts';
 import { formatBRL } from './money.ts';
 import { type RateLimiter, rateLimitMessage, ruleFor, sharedLimiter } from './rate-limit.ts';
 import { buildPublishPayload, draftToForm } from './review-form.ts';
@@ -177,6 +178,14 @@ async function handleMessage(
   if (!member) {
     // Única coisa que um número não confirmado pode fazer: mandar o código do painel.
     if (msg.kind === 'text' && msg.text && extractLinkCode(msg.text)) {
+      // Até 5 tentativas por número a cada 30 min. Passou disso, a mesma resposta genérica:
+      // quem chuta não descobre se acertou o formato, o número ou o limite.
+      const attempt = (deps.limiter ?? sharedLimiter()).check(
+        `wa-link:${msg.from}`,
+        ruleFor('link', deps.env ?? process.env),
+        now().getTime(),
+      );
+      if (!attempt.ok) return [{ to: msg.from, text: TEXTS.unknown }];
       const r = await confirmWhatsAppFromMessage(backend, msg.from, msg.text, now());
       if (r.status === 'linked') return [{ to: msg.from, text: TEXTS.linked }];
     }
@@ -334,14 +343,6 @@ function clipBody(summary: string, lines: string[], link: string): string {
     body += `${line}\n`;
   }
   return `${head}${body}${tail}`.slice(0, MAX_APPROVAL_BODY);
-}
-
-function errorName(err: unknown): string {
-  if (err instanceof Error) {
-    const code = (err as { code?: unknown }).code;
-    return typeof code === 'string' || typeof code === 'number' ? `${err.name}(${code})` : err.name;
-  }
-  return typeof err;
 }
 
 /** Dono decide ali mesmo; funcionário recebe aviso e os donos recebem os botões. */
