@@ -9,3 +9,4 @@ Uma linha por tarefa concluída (escrita pelo /done).
 - 2026-11-16 T22 — Campanhas: promo.simulate com margem por custo e promo.create no mock com aprovação
 - 2026-11-27 T21 — Segurança: anti-replay, cooldown, CSRF, limite do código SOCIO, purga e docs/security.md
 - 2026-11-27 T22 — Campanhas no orquestrador (WhatsApp) e no painel /campanhas, PromoCatalogData demo e Supabase
+- 2026-12-05 T05 — Fix: aviso do Turbopack em prompts.ts (turbopackIgnore dentro do join); build limpo

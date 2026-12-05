@@ -60,7 +60,7 @@ export function parseFrontmatter(raw: string): { data: Record<string, string>; b
 export function listPromptVersions(agent: string, name: string, dir = DEFAULT_PROMPTS_DIR) {
   let files: string[];
   try {
-    files = readdirSync(/* turbopackIgnore: true */ join(dir, agent));
+    files = readdirSync(join(/* turbopackIgnore: true */ dir, agent));
   } catch {
     return [];
   }
