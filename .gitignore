@@ -22,3 +22,6 @@ evals/reports/*.html
 
 # Rodadas de eval com LLM_FAKE (sem valor)
 evals/reports/fake/
+
+# Execuções do agente diário (logs locais)
+scripts/daily-agent/runs/
