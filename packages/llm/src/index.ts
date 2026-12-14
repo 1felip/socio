@@ -54,3 +54,16 @@ export {
   SupabaseRunStore,
 } from './runs.ts';
 export { flushTracing } from './trace.ts';
+export {
+  countWords,
+  createSpeechSynthesizer,
+  ElevenLabsSpeechSynthesizer,
+  estimateSpeechSeconds,
+  FakeSpeechSynthesizer,
+  MAX_SPEECH_CHARS,
+  type SpeechAudio,
+  SpeechError,
+  type SpeechSynthesizer,
+  silentWav,
+  wavDurationSec,
+} from './speech.ts';
