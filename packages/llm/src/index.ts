@@ -53,7 +53,6 @@ export {
   type RunStore,
   SupabaseRunStore,
 } from './runs.ts';
-export { flushTracing } from './trace.ts';
 export {
   countWords,
   createSpeechSynthesizer,
@@ -67,3 +66,4 @@ export {
   silentWav,
   wavDurationSec,
 } from './speech.ts';
+export { flushTracing } from './trace.ts';

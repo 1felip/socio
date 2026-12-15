@@ -127,7 +127,9 @@ export async function writeBriefingScript(input: {
     }
   } catch (err) {
     // Teto de custo, timeout ou modelo fora: cai para o template.
-    console.warn(`[briefing] roteiro do modelo falhou: ${err instanceof Error ? err.message : err}`);
+    console.warn(
+      `[briefing] roteiro do modelo falhou: ${err instanceof Error ? err.message : err}`,
+    );
   }
   const text = templateScript(merchantName, metrics);
   return { text, words: countWords(text), source: 'template', costUsd: 0 };

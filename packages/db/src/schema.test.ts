@@ -50,6 +50,13 @@ describe('migrations', () => {
     expect(rows).toEqual([{ public: false }]);
   });
 
+  it('cria o bucket briefings privado', async () => {
+    const { rows } = await db.query<{ public: boolean }>(
+      `select public from storage.buckets where id = 'briefings'`,
+    );
+    expect(rows).toEqual([{ public: false }]);
+  });
+
   it('impede aprovação aprovada sem quem aprovou', async () => {
     await expect(
       db.query(`update public.approvals set status = 'approved' where merchant_id = $1`, [

@@ -193,3 +193,36 @@ describe('briefing ponta a ponta (PGlite + LLM e voz fake)', () => {
     expect(r.voiceModel).toBeNull();
   });
 });
+
+describe('briefing sem banco (modo demo)', () => {
+  it('usa números prontos e template, sem chamar modelo', async () => {
+    const store = new MemoryBriefingStore({ urlFor: (p) => `/audio/${p}` });
+    const r = await generateBriefing({
+      merchantId: A,
+      merchantName: 'Loja A',
+      metrics: (day) => ({ ...METRICS, day }),
+      useModel: false,
+      tts: new FakeSpeechSynthesizer(),
+      store,
+      day: DAY,
+    });
+    expect(r.scriptSource).toBe('template');
+    expect(r.script).toContain('2 pedidos');
+    expect(r.costUsd).toBe(0);
+    expect(r.audioUrl).toBe(`/audio/${A}/${DAY}.wav`);
+    expect((await store.getAudio(A, DAY))?.mimeType).toBe('audio/wav');
+    expect(await store.getAudio(B, DAY)).toBeNull();
+  });
+
+  it('sem banco e sem números: erro claro', async () => {
+    await expect(
+      generateBriefing({
+        merchantId: A,
+        merchantName: 'Loja A',
+        tts: new FakeSpeechSynthesizer(),
+        store: new MemoryBriefingStore(),
+        day: DAY,
+      }),
+    ).rejects.toThrow(/sem banco/);
+  });
+});

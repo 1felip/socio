@@ -5,6 +5,7 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  type BriefingMetrics,
   catalogPromoData,
   createApprovalService,
   createCatalogPublisher,
@@ -12,7 +13,9 @@ import {
   createReviewReplyPublisher,
   demoAnalystAnswer,
   demoAnalyzeReview,
+  generateBriefing,
   MemoryApprovalStore,
+  MemoryBriefingStore,
   MemoryConversationStore,
   MemoryReviewSyncStore,
   MemoryRoiStore,
@@ -25,6 +28,7 @@ import {
   type IfoodClient,
   MockIfoodClient,
 } from '@socio/ifood-client';
+import { FakeSpeechSynthesizer } from '@socio/llm';
 import type { RunRow } from '../costs.ts';
 import { demoDraft } from './demo-draft.ts';
 import { sign, unsign } from './signed-cookie.ts';
@@ -76,6 +80,7 @@ export interface DemoState {
   conversationStore: MemoryConversationStore;
   roi: MemoryRoiStore;
   reviews: MemoryReviewSyncStore;
+  briefings: MemoryBriefingStore;
   ifood: IfoodClient;
   secret: string;
 }
@@ -107,6 +112,7 @@ export function createDemoState(env: Record<string, string | undefined> = proces
         examples: [],
       },
     }),
+    briefings: demoBriefingStore(),
     ifood: new MockIfoodClient(createMemoryStore(demoSeed)),
     secret: env.SESSION_SECRET || randomBytes(32).toString('hex'),
   };
@@ -188,6 +194,28 @@ export function createDemoBackend(state: DemoState, jar: CookieJar): Backend {
     async resetDemo() {
       resetDemoState(state);
       return { reset: true, merchants: state.merchants.length };
+    },
+
+    async generateBriefing(merchantId) {
+      const m = state.merchants.find((x) => x.id === merchantId);
+      if (!m) throw new Error('Loja não encontrada.');
+      // Sem modelo nem banco no demo: números ilustrativos, template e voz fake.
+      return generateBriefing({
+        merchantId,
+        merchantName: m.name,
+        metrics: demoBriefingMetrics,
+        useModel: false,
+        tts: new FakeSpeechSynthesizer(),
+        store: state.briefings,
+      });
+    },
+
+    latestBriefing(merchantId) {
+      return state.briefings.latest(merchantId);
+    },
+
+    briefingAudio(merchantId, day) {
+      return state.briefings.getAudio(merchantId, day);
     },
 
     async askAnalyst(_merchantId, question) {
@@ -388,7 +416,34 @@ export function resetDemoState(
   state.conversationStore = fresh.conversationStore;
   state.roi = fresh.roi;
   state.reviews = new MemoryReviewSyncStore(reviewsFor);
+  state.briefings = fresh.briefings;
   state.ifood = fresh.ifood;
+}
+
+/** Áudio do demo fica em memória; o painel toca pela rota GET /api/briefing/:merchantId/audio. */
+export function demoBriefingStore(): MemoryBriefingStore {
+  return new MemoryBriefingStore({
+    urlFor: (path) => {
+      const [merchantId = '', file = ''] = path.split('/');
+      const day = file.split('.')[0] ?? '';
+      return `/api/briefing/${merchantId}/audio?day=${day}`;
+    },
+  });
+}
+
+/** Números ilustrativos de um dia da Pizzaria Forno da Vila (mesmos itens do mock). */
+export function demoBriefingMetrics(day: string): BriefingMetrics {
+  return {
+    day,
+    sales: { ordersCount: 38, cancelledCount: 2, totalCents: 254_600, avgTicketCents: 6_700 },
+    lastWeek: { ordersCount: 33, cancelledCount: 1, totalCents: 221_100, avgTicketCents: 6_700 },
+    topItems: [
+      { name: 'Pizza Margherita', units: 17, revenueCents: 101_830 },
+      { name: 'Pizza Calabresa', units: 11, revenueCents: 59_290 },
+      { name: 'Guaraná 2L', units: 14, revenueCents: 18_200 },
+    ],
+    reviews: { count: 4, avgRating: 4.25, lowCount: 1, unanswered: 1 },
+  };
 }
 
 /** Agentes e passos que aparecem no histórico de exemplo (custos e latências ilustrativos). */

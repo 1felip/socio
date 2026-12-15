@@ -15,10 +15,12 @@ import {
   createPromoPublisher,
   createReviewReplyPublisher,
   extractMenu,
+  generateBriefing,
   MenuDraft,
   MenuReadError,
   PostgresAnalystDb,
   SupabaseApprovalStore,
+  SupabaseBriefingStore,
   SupabaseConversationStore,
   SupabaseReviewSyncStore,
   SupabaseRoiStore,
@@ -26,6 +28,7 @@ import {
 } from '@socio/agents';
 import { createServerClient, createServiceClient, type DbClient } from '@socio/db';
 import { getIfoodClient, type IfoodClient } from '@socio/ifood-client';
+import { createSpeechSynthesizer } from '@socio/llm';
 import { type RunRow, splitAgent } from '../costs.ts';
 import { supabasePromoData } from './promo-data.ts';
 import { monthStart, publishedItems } from './stats.ts';
@@ -173,6 +176,37 @@ export function createSupabaseBackend(cookies: SupabaseCookieAdapter, _jar: Cook
         if (error) throw new Error(`reset demo: ${table}: ${error.message}`);
       }
       return { reset: true, merchants: ids.length };
+    },
+
+    async generateBriefing(merchantId) {
+      const db = getAnalystDb();
+      if (!db) throw new Error('SUPABASE_DB_URL_ANALYST_RO não configurada');
+      const { data, error } = await admin()
+        .from('merchants')
+        .select('name, timezone')
+        .eq('id', merchantId)
+        .maybeSingle();
+      if (error || !data) throw new Error('Loja não encontrada.');
+      return generateBriefing({
+        merchantId,
+        merchantName: data.name,
+        timeZone: data.timezone,
+        db,
+        // Em produção sem ElevenLabs configurado é erro (não sai áudio mudo para o dono).
+        tts: createSpeechSynthesizer(process.env, {
+          required: process.env.NODE_ENV === 'production',
+        }),
+        store: new SupabaseBriefingStore(admin()),
+      });
+    },
+
+    latestBriefing(merchantId) {
+      return new SupabaseBriefingStore(admin()).latest(merchantId);
+    },
+
+    async briefingAudio() {
+      // No Supabase o áudio sai por URL assinada do Storage.
+      return null;
     },
 
     async askAnalyst(merchantId, question) {

@@ -1,6 +1,7 @@
 import type {
   AnalystAnswer,
   ApprovalService,
+  BriefingRecord,
   ConversationStore,
   createCatalogPublisher,
   createPromoPublisher,
@@ -161,6 +162,18 @@ export interface Backend {
 
   /** Agente Analista: pergunta → SQL só leitura (analyst_ro) → resposta curta + gráfico. */
   askAnalyst(merchantId: string, question: string): Promise<AnalystAnswer>;
+
+  /**
+   * Briefing diário (T18): números de ontem → roteiro → voz → Storage. Só leitura na loja.
+   * Demo: números ilustrativos, template e voz fake (sem modelo nem chave).
+   */
+  generateBriefing(merchantId: string): Promise<BriefingRecord>;
+  latestBriefing(merchantId: string): Promise<BriefingRecord | null>;
+  /** Áudio guardado em memória (só demo; no Supabase a URL do registro já é assinada). */
+  briefingAudio(
+    merchantId: string,
+    day: string,
+  ): Promise<{ data: Uint8Array; mimeType: string } | null>;
 
   monthStats(merchantId: string, now: Date): Promise<MonthStats>;
 

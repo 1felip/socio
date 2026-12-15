@@ -2,11 +2,11 @@
  * Briefing diário: números de ontem (views do Analista) → roteiro (~110 palavras) →
  * voz → Storage → URL. Só leitura na loja: nada aqui escreve no iFood.
  */
-import type { SpeechSynthesizer } from '@socio/llm';
+import { countWords, type SpeechSynthesizer } from '@socio/llm';
 import type { AnalystDb } from '../analyst/db.ts';
 import { DEFAULT_TIMEZONE } from '../analyst/pipeline.ts';
 import { type BriefingMetrics, loadBriefingMetrics, yesterday } from './metrics.ts';
-import { type BriefingScript, writeBriefingScript } from './script.ts';
+import { type BriefingScript, templateScript, writeBriefingScript } from './script.ts';
 
 /** Teto do aceite da T18: áudio com menos de 60 s. */
 export const MAX_AUDIO_SECONDS = 60;
@@ -50,7 +50,12 @@ export class BriefingError extends Error {
 export interface GenerateBriefingInput {
   merchantId: string;
   merchantName: string;
-  db: AnalystDb;
+  /** Lê as views do Analista. Dispensado quando `metrics` já vem pronto (modo demo). */
+  db?: AnalystDb;
+  /** Números já calculados (demo, sem banco). */
+  metrics?: (day: string) => BriefingMetrics;
+  /** false: pula o modelo e usa o roteiro de template (demo não chama modelo). */
+  useModel?: boolean;
   tts: SpeechSynthesizer;
   store: BriefingStore;
   /** Dia a resumir. Padrão: ontem no fuso da loja. */
@@ -65,18 +70,30 @@ export function briefingAudioPath(merchantId: string, day: string, mimeType: str
   return `${merchantId}/${day}.${EXT[mimeType] ?? 'bin'}`;
 }
 
+function templateBriefing(merchantName: string, metrics: BriefingMetrics): BriefingScript {
+  const text = templateScript(merchantName, metrics);
+  return { text, words: countWords(text), source: 'template', costUsd: 0 };
+}
+
 export async function generateBriefing(input: GenerateBriefingInput): Promise<BriefingRecord> {
   const tz = input.timeZone ?? DEFAULT_TIMEZONE;
   const now = (input.now ?? (() => new Date()))();
   const day = input.day ?? yesterday(now, tz);
 
-  const metrics = await loadBriefingMetrics(input.db, input.merchantId, day, tz);
-  const script = await writeBriefingScript({
-    merchantId: input.merchantId,
-    merchantName: input.merchantName,
-    metrics,
-    timeZone: tz,
-  });
+  let metrics: BriefingMetrics;
+  if (input.metrics) metrics = input.metrics(day);
+  else if (input.db) metrics = await loadBriefingMetrics(input.db, input.merchantId, day, tz);
+  else throw new BriefingError('sem banco do Analista para ler os números.');
+
+  const script: BriefingScript =
+    input.useModel === false
+      ? templateBriefing(input.merchantName, metrics)
+      : await writeBriefingScript({
+          merchantId: input.merchantId,
+          merchantName: input.merchantName,
+          metrics,
+          timeZone: tz,
+        });
 
   // Voz falhou: o briefing em texto ainda vale (painel e WhatsApp). Áudio fica null.
   let audio: BriefingAudioRef | null = null;
@@ -133,6 +150,13 @@ export class MemoryBriefingStore implements BriefingStore {
     const mine = [...this.records.values()].filter((r) => r.merchantId === merchantId);
     mine.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
     return mine[0] ?? null;
+  }
+
+  async getAudio(merchantId: string, day: string) {
+    for (const [path, audio] of this.audio) {
+      if (path.startsWith(`${merchantId}/${day}.`)) return audio;
+    }
+    return null;
   }
 
   clear(): void {
