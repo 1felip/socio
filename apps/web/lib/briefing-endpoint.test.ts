@@ -9,6 +9,7 @@ import {
 } from './backend/demo.ts';
 import type { CookieJar } from './backend/types.ts';
 import {
+  briefingMessage,
   handleBriefingAudioGet,
   handleBriefingGet,
   handleBriefingPost,
@@ -80,6 +81,31 @@ describe('POST /api/briefing/:merchantId', () => {
     expect(body.audioUrl).toBe(`/api/briefing/${merchantId()}/audio?day=${body.day}`);
   });
 
+  it('n8n assinado: devolve o texto para cada dono com WhatsApp verificado', async () => {
+    const id = merchantId();
+    const owner = state.members.find((m) => m.merchantId === id && m.role === 'owner');
+    Object.assign(owner as object, { whatsappPhone: '5511988887777', whatsappVerifiedAt: NOW });
+    const res = await handleBriefingPost(signed({ merchantId: id }), id, deps());
+    const body = await res.json();
+    expect(body.replies).toHaveLength(1);
+    expect(body.replies[0].to).toBe('5511988887777');
+    expect(body.replies[0].text).toContain('38 pedidos');
+    expect(body.replies[0].text).not.toContain('/api/briefing'); // link relativo não vai
+    expect(body.replies[0].buttons).toBeUndefined();
+  });
+
+  it('briefingMessage: link só se for https e corta no limite do WhatsApp', () => {
+    const withLink = briefingMessage('Ontem: 10 pedidos.', 'https://x.supabase.co/a.mp3?t=1');
+    expect(withLink.startsWith('Bom dia!')).toBe(true);
+    expect(withLink.endsWith('10 pedidos.\n\nOuça em áudio: https://x.supabase.co/a.mp3?t=1')).toBe(
+      true,
+    );
+    expect(briefingMessage('Oi', '/api/briefing/x/audio')).not.toContain('Ouça');
+    const long = briefingMessage('a'.repeat(5000), 'https://x.co/a.mp3');
+    expect(long.length).toBe(4096);
+    expect(long.endsWith('https://x.co/a.mp3')).toBe(true);
+  });
+
   it('assinatura errada, ausente sem sessão ou de outra loja: recusa', async () => {
     const id = merchantId();
     expect(
@@ -94,6 +120,7 @@ describe('POST /api/briefing/:merchantId', () => {
     const backend = await loggedIn();
     const res = await handleBriefingPost(post('{}'), merchantId(), deps(backend));
     expect(res.status).toBe(200);
+    expect((await res.json()).replies).toBeUndefined(); // painel não manda WhatsApp
     expect((await handleBriefingPost(post('{}'), merchantId(), deps(backend))).status).toBe(429);
     const denied = await handleBriefingPost(post('{}'), 'loja-de-outro', deps(backend));
     expect(denied.status).toBe(403);

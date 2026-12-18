@@ -5,6 +5,8 @@
  *   - n8n (10h): assinatura HMAC; o corpo assinado traz { merchantId } igual ao da URL.
  *   - painel: sessão de membro da loja ("gerar agora").
  * GET: último briefing da loja (texto e URL do áudio), só para membros.
+ *   - chamada do n8n recebe também `replies` (texto do briefing para cada dono com WhatsApp
+ *     verificado), que o workflow briefing-daily entrega pelo wa-buttons.
  * GET .../audio?day=: áudio guardado em memória (modo demo).
  * Nada aqui escreve na loja do iFood.
  */
@@ -27,6 +29,7 @@ import {
   sharedLimiter,
 } from './rate-limit.ts';
 import { isSameOrigin } from './request-origin.ts';
+import type { OutboundReply } from './wa-inbound.ts';
 
 export const MAX_BRIEFING_BODY_BYTES = 1024;
 /** Um briefing por loja a cada 5 min (cada um gasta voz e modelo). */
@@ -34,6 +37,15 @@ export const BRIEFING_COOLDOWN: RateRule = { limit: 1, windowMs: 5 * 60_000 };
 
 const MERCHANT_RE = /^[A-Za-z0-9-]{1,64}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Limite de corpo de texto da Cloud API. */
+const WHATSAPP_TEXT_MAX = 4096;
+
+/** Mensagem de WhatsApp com o briefing. Link do áudio só se for absoluto (URL assinada do Storage). */
+export function briefingMessage(script: string, audioUrl: string | null): string {
+  const link = audioUrl?.startsWith('https://') ? `\n\nOuça em áudio: ${audioUrl}` : '';
+  const head = 'Bom dia! Seu resumo de ontem:\n\n';
+  return (head + script).slice(0, WHATSAPP_TEXT_MAX - link.length) + link;
+}
 
 type Env = Record<string, string | undefined>;
 
@@ -120,6 +132,11 @@ export async function handleBriefingPost(
 
   try {
     const r = await deps.backend.generateBriefing(merchantId);
+    const replies: OutboundReply[] = [];
+    if (signature !== null) {
+      const text = briefingMessage(r.script, r.audioUrl);
+      for (const to of await deps.backend.whatsAppOwners(merchantId)) replies.push({ to, text });
+    }
     return Response.json({
       merchantId: r.merchantId,
       day: r.day,
@@ -128,6 +145,7 @@ export async function handleBriefingPost(
       audioUrl: r.audioUrl,
       durationSec: r.durationSec,
       costUsd: r.costUsd,
+      ...(signature !== null ? { replies } : {}),
     });
   } catch (err) {
     if (signature !== null) replay.release(signature);
