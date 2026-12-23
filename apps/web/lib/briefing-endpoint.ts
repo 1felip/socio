@@ -35,6 +35,10 @@ export const MAX_BRIEFING_BODY_BYTES = 1024;
 /** Um briefing por loja a cada 5 min (cada um gasta voz e modelo). */
 export const BRIEFING_COOLDOWN: RateRule = { limit: 1, windowMs: 5 * 60_000 };
 
+export function briefingCooldownKey(merchantId: string): string {
+  return `briefing:${merchantId}`;
+}
+
 const MERCHANT_RE = /^[A-Za-z0-9-]{1,64}$/;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** Limite de corpo de texto da Cloud API. */
@@ -123,7 +127,7 @@ export async function handleBriefingPost(
     return error(409, 'Chamada repetida.');
   }
   const limiter = deps.limiter ?? sharedLimiter();
-  const key = `briefing:${merchantId}`;
+  const key = briefingCooldownKey(merchantId);
   const cooldown = limiter.check(key, BRIEFING_COOLDOWN, nowMs);
   if (!cooldown.ok) {
     if (signature !== null) replay.release(signature);

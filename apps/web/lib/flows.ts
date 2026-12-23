@@ -9,6 +9,7 @@ import {
   type AnalystAnswer,
   type Approval,
   ApprovalError,
+  type BriefingRecord,
   CATALOG_PUBLISH,
   CatalogPublishError,
   checkPromoMargin,
@@ -22,6 +23,7 @@ import {
   type SimulateResult,
   simulatePromo,
 } from '@socio/agents';
+import { CostLimitError } from '@socio/llm';
 import { normalizePhone } from '@socio/whatsapp';
 import { ZodError } from 'zod';
 import type {
@@ -31,6 +33,9 @@ import type {
   SessionUser,
   WhatsAppMember,
 } from './backend/types.ts';
+import { BRIEFING_COOLDOWN, briefingCooldownKey } from './briefing-endpoint.ts';
+import { errorName } from './log.ts';
+import { type RateLimiter, sharedLimiter } from './rate-limit.ts';
 import { buildPublishPayload } from './review-form.ts';
 import { extractLinkCode, LINK_CODE_TTL_MS, linkCodeHash, newLinkCode } from './whatsapp-link.ts';
 
@@ -295,6 +300,34 @@ export async function askAnalystQuestion(
   } catch (err) {
     console.error('[analyst]', err instanceof Error ? err.message : err);
     return fail('Não consegui montar essa análise agora. Tente de novo em instantes.');
+  }
+}
+
+/**
+ * Botão "gerar agora" do briefing: qualquer membro da loja. Mesmo cooldown por loja da rota
+ * POST /api/briefing (n8n e painel somam). Só leitura na loja.
+ */
+export async function generateBriefingFor(
+  backend: Backend,
+  user: SessionUser,
+  merchantId: string,
+  opts: { limiter?: RateLimiter; now?: Date } = {},
+): Promise<FlowResult<BriefingRecord>> {
+  if (!(await membership(backend, user, merchantId))) return fail('Loja não encontrada.');
+  const limiter = opts.limiter ?? sharedLimiter();
+  const key = briefingCooldownKey(merchantId);
+  const cooldown = limiter.check(key, BRIEFING_COOLDOWN, (opts.now ?? new Date()).getTime());
+  if (!cooldown.ok) {
+    const min = Math.max(1, Math.ceil(cooldown.retryAfter / 60));
+    return fail(`Acabei de montar um briefing. Tente de novo em ${min} min.`);
+  }
+  try {
+    return ok(await backend.generateBriefing(merchantId));
+  } catch (err) {
+    limiter.undo(key);
+    if (err instanceof CostLimitError) return fail(err.userMessage);
+    console.error('[briefing]', errorName(err));
+    return fail('Não consegui montar o briefing agora. Tente de novo em instantes.');
   }
 }
 

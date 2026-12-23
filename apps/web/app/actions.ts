@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation';
 import {
   askAnalystQuestion,
   decide,
+  generateBriefingFor,
   promoPayloadFromForm,
   proposePromoFor,
   saveWhatsAppPhone,
@@ -161,6 +162,20 @@ export async function saveWhatsAppAction(
   revalidatePath('/whatsapp');
   if (!res.value.code) return { message: 'Número removido.' };
   return { message: 'Falta só confirmar.', code: res.value.code };
+}
+
+/** "Gerar agora" do briefing: a página mostra o resultado, então o estado só traz erro. */
+export async function generateBriefingAction(
+  _prev: FormState,
+  _form: FormData,
+): Promise<FormState> {
+  const { backend, user, merchant } = await requireMerchant();
+  const limited = await modelBudget('model', merchant.id);
+  if (limited) return { error: limited };
+  const res = await generateBriefingFor(backend, user, merchant.id);
+  if (!res.ok) return { error: res.error };
+  revalidatePath('/briefing');
+  return { message: 'Pronto, briefing atualizado.' };
 }
 
 export interface PromoFormState {
