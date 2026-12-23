@@ -157,6 +157,25 @@ export interface CallMeta {
   traceId?: string;
 }
 
+/**
+ * Entrada para o trace sem os bytes de foto e áudio: só tipo e tamanho. Voz e imagem não
+ * podem ser mascaradas, então não saem para o Langfuse.
+ */
+export function traceInput(input: unknown): unknown {
+  if (!Array.isArray(input)) return input;
+  return (input as ModelMessage[]).map((m) => {
+    if (!Array.isArray(m.content)) return m;
+    return {
+      ...m,
+      content: m.content.map((part) => {
+        if (part.type !== 'file') return part;
+        const size = part.data instanceof Uint8Array ? ` ${part.data.byteLength} bytes` : '';
+        return { type: 'file', mediaType: part.mediaType, data: `[omitido${size}]` };
+      }),
+    };
+  });
+}
+
 /** Envelope comum: teto → chamada → custo → agent_runs → trace. */
 async function run<T>(
   opts: Pick<CallOptions, 'role' | 'ctx' | 'timeoutMs'>,
@@ -207,7 +226,7 @@ async function run<T>(
     {
       name: `${ctx.agent}.${ctx.step}`,
       model: resolved.modelId,
-      input,
+      input: traceInput(input),
       metadata: { merchantId: ctx.merchantId, role: opts.role, prompt: ctx.prompt?.id },
     },
     env,
@@ -233,7 +252,8 @@ async function run<T>(
   const latencyMs = performance.now() - started;
   const costUsd = computeCost(resolved.modelId, usage);
   trace.end({
-    output,
+    // Transcrição é fala crua de alguém: vai mascarada para o trace.
+    output: opts.role === 'audio' ? maskPII(JSON.stringify(output) ?? '') : output,
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
     costUsd,

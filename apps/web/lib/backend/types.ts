@@ -9,6 +9,7 @@ import type {
   MenuDraft,
   PromoCatalogData,
   ReviewSyncResult,
+  VoiceAudio,
 } from '@socio/agents';
 
 import type { RunRow } from '../costs.ts';
@@ -162,6 +163,9 @@ export interface Backend {
 
   /** Agente Analista: pergunta → SQL só leitura (analyst_ro) → resposta curta + gráfico. */
   askAnalyst(merchantId: string, question: string): Promise<AnalystAnswer>;
+
+  /** Áudio do WhatsApp → texto falado; null se não deu para entender. Demo: frase de exemplo. */
+  transcribeAudio(merchantId: string, audio: VoiceAudio): Promise<string | null>;
 
   /**
    * Briefing diário (T18): números de ontem → roteiro → voz → Storage. Só leitura na loja.

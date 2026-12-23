@@ -19,9 +19,12 @@ import {
   analystIntentHandler,
   createOrchestrator,
   InvalidAgentRequest,
+  MAX_AUDIO_BYTES,
   type OrchestratorDeps,
   proposeCatalogPublish,
+  sniffAudioType,
 } from '@socio/agents';
+import { CostLimitError } from '@socio/llm';
 import {
   configFromEnv,
   type InboundMessage,
@@ -72,11 +75,11 @@ export interface WhatsAppInboundDeps {
   backend: Backend;
   env?: Env;
   now?: () => Date;
-  /** Baixa a foto da Meta. Padrão: WhatsAppClient com WHATSAPP_TOKEN. */
+  /** Baixa a foto ou o áudio da Meta. Padrão: WhatsAppClient com WHATSAPP_TOKEN. */
   fetchMedia?: MediaFetcher;
   /** Testes injetam handlers e tetos do orquestrador. */
   orchestrator?: Partial<Pick<OrchestratorDeps, 'handlers' | 'limits'>>;
-  /** Limite por loja (texto = balde model, foto = balde upload). Testes injetam o seu. */
+  /** Limite por loja (texto e áudio = balde model, foto = balde upload). Testes injetam o seu. */
   limiter?: RateLimiter;
 }
 
@@ -84,9 +87,12 @@ export const TEXTS = {
   unknown:
     'Oi! Aqui é o Sócio, assistente de lojas parceiras. Para conversar comigo, cadastre este número no painel e mande daqui o código que aparece lá.',
   linked: 'Pronto, número confirmado. Pode me mandar uma pergunta ou a foto do cardápio.',
-  unsupported: 'Por enquanto eu leio texto e foto de cardápio. Me escreve o que você precisa?',
+  unsupported:
+    'Por enquanto eu entendo texto, áudio e foto de cardápio. Me conta o que você precisa?',
   failed: 'Não consegui responder agora. Tenta de novo em instantes?',
   photoBad: 'Não consegui abrir essa foto. Manda em JPG ou PNG, com até 10 MB?',
+  audioBad: 'Não consegui abrir esse áudio. Grava de novo por aqui, com até 5 minutos?',
+  audioUnclear: 'Não entendi o áudio. Grava de novo ou me manda por escrito?',
   staffQueued: 'Mandei para o dono aprovar. Assim que ele decidir, o cardápio é atualizado.',
   approveOnlyOwner: 'Só o dono da loja pode aprovar ou recusar.',
 } as const;
@@ -193,7 +199,7 @@ async function handleMessage(
   }
 
   // Cada texto chama modelo e cada foto chama visão: limite por loja, não só o teto de custo.
-  if (msg.kind === 'text' || msg.kind === 'image') {
+  if (msg.kind === 'text' || msg.kind === 'audio' || msg.kind === 'image') {
     const bucket = msg.kind === 'image' ? 'upload' : 'model';
     const rate = (deps.limiter ?? sharedLimiter()).check(
       `wa-${bucket}:${member.merchantId}`,
@@ -208,6 +214,8 @@ async function handleMessage(
       return handleButton(msg, member, deps);
     case 'image':
       return handlePhoto(msg, member, deps);
+    case 'audio':
+      return handleAudio(msg, member, deps);
     case 'text':
       return msg.text ? handleText(msg.from, msg.text, member, deps) : [];
     default:
@@ -365,6 +373,40 @@ async function approvalReplies(
 function panelLink(env: Env, path: string): string {
   const base = env.SOCIO_APP_URL?.trim().replace(/\/+$/, '');
   return base && /^https:\/\//.test(base) ? `Revise aqui: ${base}${path}` : 'Revise no painel.';
+}
+
+// ---------- áudio ----------
+
+/**
+ * Áudio → transcrição → "Entendi: …" → mesmo caminho do texto. O eco vai primeiro, para o dono
+ * ver o que foi entendido antes da resposta. Fala não aprova nada: publicar segue exigindo o botão.
+ */
+async function handleAudio(
+  msg: InboundMessage & { from: string },
+  member: WhatsAppMember,
+  deps: WhatsAppInboundDeps,
+): Promise<OutboundReply[]> {
+  if (!msg.mediaId) return [{ to: msg.from, text: TEXTS.audioBad }];
+  const fetchMedia = deps.fetchMedia ?? defaultFetchMedia(deps.env ?? process.env);
+  const { data } = await fetchMedia(msg.mediaId);
+  // Tipo pelo conteúdo, não pelo mime que veio no payload.
+  const mediaType = sniffAudioType(data);
+  if (data.byteLength > MAX_AUDIO_BYTES || !mediaType) {
+    return [{ to: msg.from, text: TEXTS.audioBad }];
+  }
+  let text: string | null;
+  try {
+    text = await deps.backend.transcribeAudio(member.merchantId, { data, mediaType });
+  } catch (err) {
+    // Teto do dia: reenviar não resolve, então responde em vez de liberar o wamid.
+    if (err instanceof CostLimitError) return [{ to: msg.from, text: err.userMessage }];
+    throw err;
+  }
+  if (!text) return [{ to: msg.from, text: TEXTS.audioUnclear }];
+  return [
+    { to: msg.from, text: `Entendi: "${text}"` },
+    ...(await handleText(msg.from, text, member, deps)),
+  ];
 }
 
 // ---------- texto ----------

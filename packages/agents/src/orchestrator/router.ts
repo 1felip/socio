@@ -30,7 +30,7 @@ const RULES: Record<Intent, Rule[]> = {
     [/\bdescric(ao|oes)\b/, 1],
   ],
   analista: [
-    [/\bvend(i|eu|emos|eram|as|a|ido|idos|ida|idas)\b/, 2],
+    [/\bvend(i|e|em|eu|emos|eram|as|a|ido|idos|ida|idas)\b/, 2],
     [/\bmais vendid/, 2],
     [/\b(faturament\w*|faturei|faturou|ticket medio|lucro|receita)\b/, 2],
     [/\b(pedidos|cancelament\w*|relatorio|horario de pico)\b/, 1],

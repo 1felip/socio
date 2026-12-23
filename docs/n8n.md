@@ -25,7 +25,7 @@ Mensagem do dono
               3. parseWebhook (só o nosso phone_number_id)
               4. wamid já visto? pula (wa_inbound_messages)
               5. número verificado? senão resposta genérica (ou confirma o código "SOCIO 123456")
-              6. texto → orquestrador · foto → Agente Cardápio → aprovação · botão → decideFor
+              6. texto → orquestrador · áudio → transcrição → "Entendi: …" → orquestrador · foto → Agente Cardápio → aprovação · botão → decideFor
                     │ { replies: [{to, text, buttons?}] }
                     ▼
             n8n wa-buttons ──▶ Cloud API ──▶ WhatsApp do dono

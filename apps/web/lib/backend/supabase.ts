@@ -25,6 +25,7 @@ import {
   SupabaseReviewSyncStore,
   SupabaseRoiStore,
   syncReviews,
+  transcribeVoice,
 } from '@socio/agents';
 import { createServerClient, createServiceClient, type DbClient } from '@socio/db';
 import { getIfoodClient, type IfoodClient } from '@socio/ifood-client';
@@ -207,6 +208,10 @@ export function createSupabaseBackend(cookies: SupabaseCookieAdapter, _jar: Cook
     async briefingAudio() {
       // No Supabase o áudio sai por URL assinada do Storage.
       return null;
+    },
+
+    transcribeAudio(merchantId, audio) {
+      return transcribeVoice(audio, { merchantId });
     },
 
     async askAnalyst(merchantId, question) {

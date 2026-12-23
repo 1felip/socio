@@ -42,3 +42,4 @@ Escopo: painel (Next.js na Vercel), rotas `/api/*`, canal WhatsApp via n8n, MCP 
 4. **MCP HTTP sem checagem de Origin.** Escuta em 127.0.0.1, exige Bearer de 32+ caracteres e não publica nesse modo (sem elicitation). Antes de expor além do localhost, colocar uma lista de Origin permitidos.
 5. **Cooldown do sync liberado em falha.** Sync que falha devolve o cooldown para o retry. Falhas forçadas pelo painel continuam presas ao limite por IP e por loja, e ao teto de custo.
 6. **Demo pública sem chaves.** O modo demo roda com mock do iFood e LLM fake. Os dados são sintéticos e restaurados todo dia.
+7. **Áudio não pode ser mascarado antes da transcrição.** A voz vai inteira para o provedor do papel `audio`. O arquivo não é guardado nem vai ao Langfuse (`traceInput`), a transcrição vai mascarada para o trace, e o texto segue pelo `untrusted()` como qualquer mensagem. Só número verificado tem áudio baixado; falar "aprovo" não aprova.

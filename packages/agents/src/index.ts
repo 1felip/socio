@@ -30,3 +30,4 @@ export * from './reviews/schema.ts';
 export { SupabaseReviewSyncStore } from './reviews/supabase-store.ts';
 export * from './reviews/sync.ts';
 export * from './roi/roi.ts';
+export * from './voice/transcribe.ts';

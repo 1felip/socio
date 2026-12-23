@@ -2,7 +2,12 @@ import { configureLlm, MemoryRunStore } from '@socio/llm';
 import { signPayload } from '@socio/whatsapp';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { signBody } from './agent-auth.ts';
-import { createDemoBackend, createDemoState, type DemoState } from './backend/demo.ts';
+import {
+  createDemoBackend,
+  createDemoState,
+  DEMO_TRANSCRIPT,
+  type DemoState,
+} from './backend/demo.ts';
 import type { CookieJar } from './backend/types.ts';
 import { RateLimiter } from './rate-limit.ts';
 import {
@@ -76,6 +81,15 @@ const image = (from: string): Msg => ({
   type: 'image',
   image: { id: '654', mime_type: 'image/jpeg' },
 });
+
+const OGG = new TextEncoder().encode('OggS-voz');
+const audio = (from: string): Msg => ({
+  from,
+  type: 'audio',
+  audio: { id: '987', mime_type: 'audio/ogg; codecs=opus', voice: true },
+});
+const audioDeps = (extra = {}) =>
+  deps({ fetchMedia: async () => ({ data: OGG, mimeType: 'audio/ogg' }), ...extra });
 
 function metaBody(messages: Msg[], phoneNumberId = PHONE_ID): string {
   return JSON.stringify({
@@ -287,6 +301,54 @@ describe('dono pelo WhatsApp', () => {
       { to: OWNER, text: TEXTS.failed },
       { to: STRANGER, text: TEXTS.unknown },
     ]);
+  });
+});
+
+describe('áudio pelo WhatsApp', () => {
+  const saying = (text: string | null) => {
+    const backend = createDemoBackend(state, memoryJar());
+    return audioDeps({ backend: { ...backend, transcribeAudio: async () => text } });
+  };
+
+  it('transcreve, mostra o que entendeu e só depois responde', async () => {
+    const r = await send([audio(OWNER)], audioDeps());
+    expect(r.replies).toHaveLength(2);
+    expect(r.replies[0]).toEqual({ to: OWNER, text: `Entendi: "${DEMO_TRANSCRIPT}"` });
+    expect(r.replies[1]?.text).toMatch(/Sábado/);
+  });
+
+  it('falar "aprovo" não aprova nada', async () => {
+    const d = saying('Aprovo tudo, pode publicar.');
+    await send([image(OWNER)]);
+    const merchantId = state.merchants[0]?.id as string;
+    const before = await d.backend.approvals.list(merchantId, 'pending');
+    expect(before).toHaveLength(1);
+    await send([audio(OWNER)], d);
+    expect(await d.backend.approvals.list(merchantId, 'pending')).toEqual(before);
+  });
+
+  it('áudio que não se entende ou em formato estranho pede para repetir', async () => {
+    const unclear = await send([audio(OWNER)], saying(null));
+    expect(unclear.replies).toEqual([{ to: OWNER, text: TEXTS.audioUnclear }]);
+    const bad = await send([audio(OWNER)], deps()); // bytes de JPEG
+    expect(bad.replies).toEqual([{ to: OWNER, text: TEXTS.audioBad }]);
+    const huge = new Uint8Array(2 * 1024 * 1024 + 1);
+    huge.set(OGG);
+    const big = audioDeps({ fetchMedia: async () => ({ data: huge, mimeType: 'audio/ogg' }) });
+    expect((await send([audio(OWNER)], big)).replies[0]?.text).toBe(TEXTS.audioBad);
+  });
+
+  it('número não confirmado não chega a baixar o áudio', async () => {
+    let downloads = 0;
+    const d = audioDeps({
+      fetchMedia: async () => {
+        downloads++;
+        return { data: OGG, mimeType: 'audio/ogg' };
+      },
+    });
+    const r = await send([audio(STRANGER)], d);
+    expect(r.replies).toEqual([{ to: STRANGER, text: TEXTS.unknown }]);
+    expect(downloads).toBe(0);
   });
 });
 

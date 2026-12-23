@@ -50,6 +50,7 @@ export const DEMO_ITEM_COSTS: Record<string, number> = {
   'item-guarana': 700,
 };
 export const DEMO_MIN_MARGIN_PCT = 30;
+export const DEMO_TRANSCRIPT = 'Qual dia da semana vende mais?';
 
 /** Custo simulado de uma leitura de cardápio (visão + padronização). */
 const DEMO_RUN_COST_USD = 0.0042;
@@ -216,6 +217,11 @@ export function createDemoBackend(state: DemoState, jar: CookieJar): Backend {
 
     briefingAudio(merchantId, day) {
       return state.briefings.getAudio(merchantId, day);
+    },
+
+    async transcribeAudio() {
+      // Sem modelo no demo: qualquer áudio vira a mesma pergunta de exemplo.
+      return DEMO_TRANSCRIPT;
     },
 
     async askAnalyst(_merchantId, question) {

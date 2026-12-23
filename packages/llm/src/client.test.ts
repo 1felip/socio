@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { traceInput } from './client.ts';
 import {
   CostLimitError,
   configureLlm,
@@ -154,5 +155,29 @@ describe('computeCost', () => {
 
   it('modelo sem preço custa 0', () => {
     expect(computeCost('desconhecido', { inputTokens: 10, outputTokens: 10 })).toBe(0);
+  });
+});
+
+describe('traceInput', () => {
+  it('tira os bytes de foto e áudio e mantém o texto', () => {
+    const out = traceInput([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Transcreva.' },
+          { type: 'file', data: new Uint8Array(3), mediaType: 'audio/ogg' },
+        ],
+      },
+    ]);
+    expect(out).toEqual([
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Transcreva.' },
+          { type: 'file', data: '[omitido 3 bytes]', mediaType: 'audio/ogg' },
+        ],
+      },
+    ]);
+    expect(traceInput('oi')).toBe('oi');
   });
 });
