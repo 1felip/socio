@@ -7,11 +7,14 @@
  */
 import { randomUUID } from 'node:crypto';
 import {
+  type AnalystDb,
   type ApprovalService,
   createApprovalService,
   createCatalogPublisher,
+  DEFAULT_TIMEZONE,
   MemoryApprovalStore,
   MemoryRoiStore,
+  PostgresAnalystDb,
   SupabaseApprovalStore,
   SupabaseRoiStore,
 } from '@socio/agents';
@@ -36,6 +39,10 @@ export interface SocioContext {
   readonly ifood: IfoodClient;
   readonly approvals: ApprovalService;
   readonly publisher: CatalogPublisher;
+  /** Views v_* como analyst_ro. null no demo ou sem SUPABASE_DB_URL_ANALYST_RO. */
+  readonly analystDb: AnalystDb | null;
+  /** Fuso da loja (dia local dos relatórios). */
+  readonly timeZone: string;
   resolveIfoodMerchantId(merchantId: string): Promise<string>;
 }
 
@@ -51,6 +58,8 @@ export function createDemoContext(): SocioContext {
   };
   return {
     mode: 'demo',
+    analystDb: null,
+    timeZone: DEFAULT_TIMEZONE,
     merchantId,
     ownerUserId: randomUUID(),
     ifood,
@@ -97,10 +106,20 @@ export async function createSupabaseContext(env: Env = process.env): Promise<Soc
     return data.ifood_merchant_id;
   };
 
+  const { data: merchant, error: merchantError } = await db
+    .from('merchants')
+    .select('timezone')
+    .eq('id', merchantId)
+    .maybeSingle();
+  if (merchantError || !merchant) throw new Error('Loja SOCIO_MCP_MERCHANT_ID não encontrada.');
+
+  const analystUrl = env.SUPABASE_DB_URL_ANALYST_RO?.trim();
   const ifood = getIfoodClient({ mode: env.IFOOD_MODE });
   const approvals = createApprovalService({ store: new SupabaseApprovalStore(db) });
   return {
     mode: 'supabase',
+    analystDb: analystUrl ? new PostgresAnalystDb(analystUrl) : null,
+    timeZone: merchant.timezone,
     merchantId,
     ownerUserId,
     ifood,

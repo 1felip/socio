@@ -224,6 +224,36 @@ describe('@socio/mcp-ifood', () => {
     const bad = await call('analytics_query', { beginDate: '2026-12-01', endDate: '2026-11-01' });
     expect(bad.isError).toBe(true);
   });
+
+  it('analytics_query: relatórios do banco usam a loja do processo; sem banco, avisa', async () => {
+    const args = {
+      metric: 'itens_mais_vendidos',
+      beginDate: '2026-11-01',
+      endDate: '2026-11-30',
+    };
+    const demo = await connect(createDemoContext());
+    const off = await demo.call('analytics_query', args);
+    expect(off.isError).toBe(true);
+    expect(off.text).toContain('resumo_vendas');
+
+    const base = createDemoContext();
+    const seen: string[] = [];
+    const { call } = await connect({
+      ...base,
+      analystDb: {
+        query: async (merchantId, sql) => {
+          seen.push(merchantId);
+          expect(sql).toContain('v_item_sales_daily');
+          return { columns: ['item_name'], rows: [{ item_name: 'Pizza', units_sold: 3 }] };
+        },
+      },
+    });
+    const r = await call('analytics_query', args);
+    expect(r.structuredContent).toMatchObject({ rows: [{ item_name: 'Pizza', units_sold: 3 }] });
+    expect(seen).toEqual([base.merchantId]);
+    const bad = await call('analytics_query', { ...args, endDate: '2026-11-31' });
+    expect(bad.text).toContain('Data inválida');
+  });
 });
 
 describe('http', () => {

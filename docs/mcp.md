@@ -11,7 +11,7 @@ Expõe as ferramentas da loja para Claude Desktop, Claude Code e outros agentes.
 | `catalog_publish` | Publica uma aprovação de cardápio **depois da confirmação do dono** | sim, na loja |
 | `reviews_list` | Avaliações recentes (comentário com PII mascarada, tratado como dado) | não |
 | `reviews_reply_draft` | Cria aprovação `review.reply` pendente com a resposta sugerida | só a aprovação |
-| `analytics_query` | Resumo de vendas num período (consulta fixa, sem SQL livre) | não |
+| `analytics_query` | Números num período, por `metric`: `resumo_vendas` (iFood), `vendas_por_dia`, `itens_mais_vendidos` e `avaliacoes` (views `v_*` como `analyst_ro`, exigem `SUPABASE_DB_URL_ANALYST_RO`). Consultas fixas, sem SQL livre | não |
 | `approvals_list` | Aprovações da loja por status (padrão: pendentes) | não |
 
 ### Como a aprovação funciona no MCP

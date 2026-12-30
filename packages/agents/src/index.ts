@@ -4,6 +4,7 @@ export * from './analyst/db.ts';
 export * from './analyst/fixtures.ts';
 export * from './analyst/guard.ts';
 export * from './analyst/pipeline.ts';
+export * from './analyst/reports.ts';
 export * from './analyst/schema.ts';
 export * from './analyst/views.ts';
 export * from './approvals/service.ts';

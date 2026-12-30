@@ -15,6 +15,9 @@ import {
   CatalogPublishPayload,
   MenuDraft,
   proposeCatalogPublish,
+  REPORT_NAMES,
+  ReportPeriodError,
+  runReport,
   textProblem,
 } from '@socio/agents';
 import { maskPII } from '@socio/llm';
@@ -59,6 +62,7 @@ function fail(message: string): ToolResult {
 function toFailure(err: unknown): ToolResult {
   if (err instanceof ApprovalError) return fail(err.message);
   if (err instanceof CatalogPublishError) return fail(err.message);
+  if (err instanceof ReportPeriodError) return fail(err.message);
   if (err instanceof z.ZodError) {
     return fail(
       `Dados inválidos: ${err.issues
@@ -385,10 +389,12 @@ export function createSocioMcpServer(ctx: SocioContext, opts: ServerOptions = {}
     {
       title: 'Consultar vendas',
       description:
-        'Resumo de vendas da loja num período: pedidos, cancelados, faturamento bruto e líquido, ' +
-        'comissão, benefícios e ticket médio (R$). Só leitura, consultas fixas (sem SQL livre).',
+        'Números da loja num período. resumo_vendas: pedidos, cancelados, faturamento bruto e líquido, ' +
+        'comissão, benefícios e ticket médio (R$). vendas_por_dia, itens_mais_vendidos (até 20) e ' +
+        'avaliacoes (quantas por nota e sem resposta): linhas do banco da loja, até um ano, com ' +
+        'valores *_cents em centavos. Só leitura, consultas fixas (sem SQL livre).',
       inputSchema: {
-        metric: z.enum(['resumo_vendas']).default('resumo_vendas'),
+        metric: z.enum(['resumo_vendas', ...REPORT_NAMES]).default('resumo_vendas'),
         beginDate: z.string().regex(ISO_DATE).describe('YYYY-MM-DD, inclusivo'),
         endDate: z.string().regex(ISO_DATE).describe('YYYY-MM-DD, inclusivo'),
       },
@@ -396,6 +402,21 @@ export function createSocioMcpServer(ctx: SocioContext, opts: ServerOptions = {}
     },
     guarded(async ({ metric, beginDate, endDate }) => {
       if (beginDate > endDate) return fail('beginDate precisa ser antes de endDate.');
+      if (metric !== 'resumo_vendas') {
+        if (!ctx.analystDb) {
+          return fail(
+            'Esse relatório precisa do banco da loja, que não está ligado aqui. Use resumo_vendas.',
+          );
+        }
+        const rows = await runReport(ctx.analystDb, {
+          merchantId: ctx.merchantId,
+          report: metric,
+          beginDate,
+          endDate,
+          timeZone: ctx.timeZone,
+        });
+        return ok({ metric, beginDate, endDate, rows });
+      }
       const summary = await ctx.ifood.getFinancialSummary(await ifoodId(), { beginDate, endDate });
       const { merchantId: _ifoodId, ...rest } = summary;
       return ok({ metric, ...rest });
