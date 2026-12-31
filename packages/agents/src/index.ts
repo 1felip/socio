@@ -25,6 +25,7 @@ export * from './promo/data.ts';
 export * from './promo/intent.ts';
 export * from './promo/simulate.ts';
 export * from './reviews/fixtures.ts';
+export * from './reviews/intent.ts';
 export * from './reviews/pipeline.ts';
 export * from './reviews/reply.ts';
 export * from './reviews/schema.ts';

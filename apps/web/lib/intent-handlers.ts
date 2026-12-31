@@ -7,6 +7,7 @@ import {
   type Intent,
   type IntentHandler,
   promoIntentHandler,
+  reviewsIntentHandler,
 } from '@socio/agents';
 import type { Backend } from './backend/types.ts';
 
@@ -14,10 +15,12 @@ export function backendIntentHandlers(
   backend: Backend,
   now?: () => Date,
 ): Partial<Record<Intent, IntentHandler>> {
+  const analista = analystIntentHandler((merchantId, question) =>
+    backend.askAnalyst(merchantId, question),
+  );
   return {
-    analista: analystIntentHandler((merchantId, question) =>
-      backend.askAnalyst(merchantId, question),
-    ),
+    analista,
+    avaliacoes: reviewsIntentHandler({ approvals: backend.approvals, analyst: analista }),
     campanhas: promoIntentHandler({
       approvals: backend.approvals,
       data: backend.promoData,

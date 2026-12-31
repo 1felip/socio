@@ -453,6 +453,8 @@ async function handleText(
       externalRef: conversationRef(from, refSecret(deps.env ?? process.env)),
     });
     const out: OutboundReply[] = [{ to: from, text: res.text }];
+    // Avaliações só lista a fila que já existe: consulta da equipe não reenvia tudo ao dono.
+    if (res.intent === 'avaliacoes' && member.role !== 'owner') return out;
     for (const ref of res.approvals.slice(0, 3)) {
       const approval = await backend.approvals.get(ref.id, member.merchantId);
       if (approval) out.push(...(await approvalReplies(from, member, approval, deps, ref.summary)));

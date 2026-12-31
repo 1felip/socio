@@ -345,6 +345,32 @@ describe('campanha pelo WhatsApp', () => {
   });
 });
 
+describe('avaliações pelo WhatsApp', () => {
+  const ask = 'Tem avaliação para eu ver?';
+
+  it('dono vê a fila com botões e publica pelo Aprovar', async () => {
+    const d = deps();
+    const mid = state.merchants[0]?.id as string;
+    await d.backend.syncReviews(mid);
+    const r = await send([text(OWNER, ask)], d);
+    const withButtons = r.replies.filter((x) => x.buttons);
+    expect(withButtons.length).toBeGreaterThan(0);
+    expect(withButtons.length).toBeLessThanOrEqual(3);
+    const done = await send([button(OWNER, withButtons[0]?.buttons?.[0]?.id as string)], d);
+    expect(done.replies[0]?.text).toBe('Feito: resposta publicada.');
+    expect(await d.backend.approvals.list(mid, 'executed')).toHaveLength(1);
+  });
+
+  it('consulta da equipe não gera mensagem para o dono', async () => {
+    const d = deps();
+    await d.backend.syncReviews(state.merchants[0]?.id as string);
+    const r = await send([text(STAFF, ask)], d);
+    expect(r.replies).toHaveLength(1);
+    expect(r.replies[0]).toMatchObject({ to: STAFF });
+    expect(r.replies[0]?.buttons).toBeUndefined();
+  });
+});
+
 describe('áudio pelo WhatsApp', () => {
   const saying = (text: string | null) => {
     const backend = createDemoBackend(state, memoryJar());
