@@ -153,6 +153,14 @@ describe('computeCost', () => {
     expect(cost).toBeCloseTo(0.5 * 2 + 0.5 * 0.1 + 0.1 * 10, 6);
   });
 
+  it('troca de preço sozinho na data do reajuste anunciado', () => {
+    const usage = { inputTokens: 1_000_000, outputTokens: 1_000_000, cacheReadTokens: 500_000 };
+    const before = computeCost('gemini-3.8-flash', usage, new Date('2026-12-31T23:59:59Z'));
+    const after = computeCost('gemini-3.8-flash', usage, new Date('2027-01-01T00:00:00Z'));
+    expect(before).toBeCloseTo(0.5 * 0.75 + 0.5 * 0.075 + 3.75, 6);
+    expect(after).toBeCloseTo(0.5 * 1.5 + 0.5 * 0.15 + 7.5, 6);
+  });
+
   it('modelo sem preço custa 0', () => {
     expect(computeCost('desconhecido', { inputTokens: 10, outputTokens: 10 })).toBe(0);
   });

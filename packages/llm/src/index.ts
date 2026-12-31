@@ -37,7 +37,15 @@ export {
 } from './limits.ts';
 export { EMBED_DIMENSIONS } from './models.ts';
 export { type MaskOptions, maskPII, PII_TOKENS } from './pii.ts';
-export { computeCost, type ModelPrice, PRICING, priceFor, type TokenUsage } from './pricing.ts';
+export {
+  computeCost,
+  type ModelPrice,
+  PRICING,
+  priceFor,
+  SCHEDULED_PRICING,
+  type ScheduledPrice,
+  type TokenUsage,
+} from './pricing.ts';
 export {
   DEFAULT_PROMPTS_DIR,
   listPromptVersions,
