@@ -1,6 +1,7 @@
-import { configureLlm, MemoryRunStore } from '@socio/llm';
+import { DEMO_MERCHANT_ID } from '@socio/ifood-client';
+import { configureLlm, MemoryRunStore, setFakeResponder } from '@socio/llm';
 import { signPayload } from '@socio/whatsapp';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signBody } from './agent-auth.ts';
 import {
   createDemoBackend,
@@ -301,6 +302,46 @@ describe('dono pelo WhatsApp', () => {
       { to: OWNER, text: TEXTS.failed },
       { to: STRANGER, text: TEXTS.unknown },
     ]);
+  });
+});
+
+describe('campanha pelo WhatsApp', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    setFakeResponder(() =>
+      JSON.stringify({
+        question: null,
+        name: 'Semana da pizza',
+        discountPct: 20,
+        itemIds: ['item-margherita'],
+        startDate: '2026-11-17',
+        endDate: '2026-11-20',
+      }),
+    );
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setFakeResponder(undefined);
+  });
+  const ask = 'Quero uma promoção de 20% na margherita';
+
+  it('dono pede, recebe os botões e a promoção só nasce depois do Aprovar', async () => {
+    const d = deps();
+    const r = await send([text(OWNER, ask)], d);
+    const approve = r.replies.flatMap((x) => x.buttons ?? []).find((b) => b.title === 'Aprovar');
+    expect(approve?.id).toMatch(/^approve:/);
+    expect(await state.ifood.listPromotions(DEMO_MERCHANT_ID)).toHaveLength(0);
+
+    const done = await send([button(OWNER, approve?.id as string)], d);
+    expect(done.replies).toEqual([{ to: OWNER, text: 'Feito: promoção criada.' }]);
+    expect(await state.ifood.listPromotions(DEMO_MERCHANT_ID)).toHaveLength(1);
+  });
+
+  it('pedido da equipe vai para o dono com os botões', async () => {
+    const r = await send([text(STAFF, ask)]);
+    expect(r.replies.filter((x) => x.to === STAFF).some((x) => x.buttons)).toBe(false);
+    expect(r.replies.find((x) => x.to === OWNER)?.buttons).toHaveLength(2);
+    expect(await state.ifood.listPromotions(DEMO_MERCHANT_ID)).toHaveLength(0);
   });
 });
 

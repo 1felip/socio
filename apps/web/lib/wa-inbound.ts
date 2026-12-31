@@ -16,11 +16,11 @@
 import { createHmac } from 'node:crypto';
 import {
   type Approval,
-  analystIntentHandler,
   createOrchestrator,
   InvalidAgentRequest,
   MAX_AUDIO_BYTES,
   type OrchestratorDeps,
+  PROMO_CREATE,
   proposeCatalogPublish,
   sniffAudioType,
 } from '@socio/agents';
@@ -41,6 +41,7 @@ import {
 import { SIGNATURE_HEADER, TIMESTAMP_HEADER, verifySignature } from './agent-auth.ts';
 import type { Backend, WhatsAppMember } from './backend/types.ts';
 import { confirmWhatsAppFromMessage, decideFor, MAX_PHOTO_BYTES, sniffImageType } from './flows.ts';
+import { backendIntentHandlers } from './intent-handlers.ts';
 import { errorName } from './log.ts';
 import { formatBRL } from './money.ts';
 import { type RateLimiter, rateLimitMessage, ruleFor, sharedLimiter } from './rate-limit.ts';
@@ -93,7 +94,7 @@ export const TEXTS = {
   photoBad: 'Não consegui abrir essa foto. Manda em JPG ou PNG, com até 10 MB?',
   audioBad: 'Não consegui abrir esse áudio. Grava de novo por aqui, com até 5 minutos?',
   audioUnclear: 'Não entendi o áudio. Grava de novo ou me manda por escrito?',
-  staffQueued: 'Mandei para o dono aprovar. Assim que ele decidir, o cardápio é atualizado.',
+  staffQueued: 'Mandei para o dono aprovar. Nada muda na loja antes disso.',
   approveOnlyOwner: 'Só o dono da loja pode aprovar ou recusar.',
 } as const;
 
@@ -251,6 +252,8 @@ async function handleButton(
   if (decision === 'reject') text = 'Combinado, recusei. Nada foi publicado.';
   else if (itemsPublished !== undefined) {
     text = `Feito: publiquei ${itemsPublished} ${itemsPublished === 1 ? 'item' : 'itens'} no cardápio.`;
+  } else if (approval.status === 'executed' && approval.kind === PROMO_CREATE) {
+    text = 'Feito: promoção criada.';
   } else if (approval.status === 'executed') text = 'Feito: resposta publicada.';
   else text = 'Aprovado. Vou concluir e te aviso se der algum problema.';
   return [{ to: msg.from, text }];
@@ -438,9 +441,7 @@ async function handleText(
     ...(deps.now ? { now: deps.now } : {}),
     ...deps.orchestrator,
     handlers: {
-      analista: analystIntentHandler((merchantId, question) =>
-        backend.askAnalyst(merchantId, question),
-      ),
+      ...backendIntentHandlers(backend, deps.now),
       ...deps.orchestrator?.handlers,
     },
   });

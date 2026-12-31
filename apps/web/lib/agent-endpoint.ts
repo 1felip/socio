@@ -7,13 +7,7 @@
  * - painel: sessão. O usuário precisa ser membro da loja; canal vira `panel` e a conversa
  *   é a do próprio usuário.
  */
-import {
-  analystIntentHandler,
-  createOrchestrator,
-  InvalidAgentRequest,
-  type OrchestratorDeps,
-  promoIntentHandler,
-} from '@socio/agents';
+import { createOrchestrator, InvalidAgentRequest, type OrchestratorDeps } from '@socio/agents';
 import {
   type ReplayGuard,
   SIGNATURE_HEADER,
@@ -22,6 +16,7 @@ import {
   verifySignature,
 } from './agent-auth.ts';
 import type { Backend } from './backend/types.ts';
+import { backendIntentHandlers } from './intent-handlers.ts';
 import { errorName } from './log.ts';
 import { limitByIp, limitByKey, type RateLimiter, rateLimitMessage } from './rate-limit.ts';
 import { isSameOrigin } from './request-origin.ts';
@@ -106,14 +101,7 @@ export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Pr
     ...(deps.now ? { now: deps.now } : {}),
     ...deps.orchestrator,
     handlers: {
-      analista: analystIntentHandler((merchantId, question) =>
-        deps.backend.askAnalyst(merchantId, question),
-      ),
-      campanhas: promoIntentHandler({
-        approvals: deps.backend.approvals,
-        data: deps.backend.promoData,
-        ...(deps.now ? { now: deps.now } : {}),
-      }),
+      ...backendIntentHandlers(deps.backend, deps.now),
       ...deps.orchestrator?.handlers,
     },
   });
