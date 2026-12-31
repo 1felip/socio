@@ -8,6 +8,7 @@
  *   é a do próprio usuário.
  */
 import { createOrchestrator, InvalidAgentRequest, type OrchestratorDeps } from '@socio/agents';
+import { audioListener } from './agent-audio.ts';
 import {
   type ReplayGuard,
   SIGNATURE_HEADER,
@@ -35,6 +36,8 @@ export interface AgentEndpointDeps {
   now?: () => Date;
   /** Testes injetam handlers e tetos. */
   orchestrator?: Partial<Pick<OrchestratorDeps, 'handlers' | 'limits'>>;
+  /** Baixa o áudio do Storage (testes injetam o seu). */
+  fetch?: typeof fetch;
   /** Rate limit por IP do caminho do painel (testes injetam o seu). */
   limiter?: RateLimiter;
   /** Anti-replay da assinatura do n8n (testes injetam o seu). */
@@ -98,6 +101,7 @@ export async function handleAgentPost(req: Request, deps: AgentEndpointDeps): Pr
   const orchestrator = createOrchestrator({
     approvals: deps.backend.approvals,
     conversations: deps.backend.conversations,
+    listen: audioListener(deps.backend, env, deps.fetch),
     ...(deps.now ? { now: deps.now } : {}),
     ...deps.orchestrator,
     handlers: {

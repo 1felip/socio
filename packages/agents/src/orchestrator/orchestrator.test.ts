@@ -175,6 +175,29 @@ describe('orquestrador', () => {
       audioUrl: 'https://example.com/a.ogg',
     });
     expect(audio.text).toBe(MESSAGES.audioSoon);
+    const hearing = createOrchestrator({
+      approvals,
+      conversations,
+      listen: async () => ({ ok: true, text: 'Quero mudar o cardápio' }),
+      handlers: { cardapio: async ({ request }) => ({ text: `ok: ${request.text}` }) },
+    });
+    const heard = await hearing.handle({
+      merchantId: M,
+      channel: 'whatsapp',
+      externalRef: 'voz',
+      audioUrl: 'https://example.com/a.ogg',
+    });
+    expect(heard.text).toBe('Entendi: "Quero mudar o cardápio"\n\nok: Quero mudar o cardápio');
+    // O eco não vira fala do assistente no histórico (iria ao modelo sem máscara).
+    const conv = await conversations.open({
+      merchantId: M,
+      channel: 'whatsapp',
+      externalRef: 'voz',
+    });
+    expect(conv.history.map((t) => t.text)).toEqual([
+      'Quero mudar o cardápio [áudio]',
+      'ok: Quero mudar o cardápio',
+    ]);
     const photo = await o.handle({
       merchantId: M,
       channel: 'whatsapp',

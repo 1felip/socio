@@ -1,6 +1,7 @@
 import { demoAnalystAnswer } from '@socio/agents';
 import { configureLlm, MemoryRunStore } from '@socio/llm';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { AUDIO_TEXTS, isAllowedAudioUrl } from './agent-audio.ts';
 import { signBody, verifySignature } from './agent-auth.ts';
 import { handleAgentPost } from './agent-endpoint.ts';
 import {
@@ -8,6 +9,7 @@ import {
   createDemoState,
   DEMO_DEFAULT_PASSWORD,
   DEMO_OWNER_EMAIL,
+  DEMO_TRANSCRIPT,
   type DemoState,
 } from './backend/demo.ts';
 import type { CookieJar } from './backend/types.ts';
@@ -136,6 +138,65 @@ describe('POST /api/agent', () => {
       externalRef: user?.id as string,
     });
     expect(conv.history).toHaveLength(2);
+  });
+
+  describe('audioUrl', () => {
+    const BASE = 'https://proj.supabase.co';
+    const URL_OK = `${BASE}/storage/v1/object/sign/audios/a.ogg?token=x`;
+    const ask = async (audioUrl: string, res: () => Response) => {
+      const calls: string[] = [];
+      const http = await handleAgentPost(
+        signed({ merchantId: merchantId(), channel: 'whatsapp', audioUrl }),
+        {
+          ...deps(),
+          env: { N8N_WEBHOOK_SECRET: SECRET, NEXT_PUBLIC_SUPABASE_URL: BASE },
+          fetch: async (input) => {
+            calls.push(String(input));
+            return res();
+          },
+        },
+      );
+      expect(http.status).toBe(200);
+      return { calls, body: (await http.json()) as { text: string; intent: string } };
+    };
+
+    it('transcreve, ecoa o que entendeu e responde pela intenção', async () => {
+      const { body } = await ask(URL_OK, () => new Response('OggS-voz'));
+      expect(body.intent).toBe('analista');
+      expect(body.text).toBe(
+        `Entendi: "${DEMO_TRANSCRIPT}"\n\n${demoAnalystAnswer(DEMO_TRANSCRIPT).answer}`,
+      );
+    });
+
+    it('não busca URL fora do Storage do projeto', async () => {
+      const { body, calls } = await ask('https://169.254.169.254/x', () => new Response('OggS'));
+      expect(calls).toEqual([]);
+      expect(body.text).toBe(AUDIO_TEXTS.bad);
+      const env = { NEXT_PUBLIC_SUPABASE_URL: BASE };
+      expect(isAllowedAudioUrl(URL_OK, env)).toBe(true);
+      expect(isAllowedAudioUrl(URL_OK, {})).toBe(false);
+      for (const bad of [
+        URL_OK.replace('https:', 'http:'),
+        URL_OK.replace('.co/', '.co.evil.com/'),
+        URL_OK.replace('.co/', '.co:8443/'),
+        `${BASE}/rest/v1/orders`,
+        `${BASE}/storage/v1/object/sign/../../../rest/v1/orders`,
+      ]) {
+        expect(isAllowedAudioUrl(bad, env)).toBe(false);
+      }
+    });
+
+    it('arquivo grande, que não é áudio ou fora do ar pede para gravar de novo', async () => {
+      const bodies = [
+        () => new Response('<html>'),
+        () => new Response(`OggS${'x'.repeat(2 * 1024 * 1024)}`),
+        () => new Response('sumiu', { status: 404 }),
+      ];
+      for (const [i, res] of bodies.entries()) {
+        const { body } = await ask(`${URL_OK}&n=${i}`, res);
+        expect(body.text).toBe(AUDIO_TEXTS.bad);
+      }
+    });
   });
 
   it('JSON inválido, campos extras e corpo grande → 400/413', async () => {

@@ -28,6 +28,7 @@ Escopo: painel (Next.js na Vercel), rotas `/api/*`, canal WhatsApp via n8n, MCP 
 | SQL do Analista | Parser real, só SELECT, só views `v_*`, LIMIT ≤ 1000, role `analyst_ro`, transação read only, timeout de 5 s, `app.merchant_id` fixado pelo servidor | `packages/agents/src/analyst/guard.ts`, `db.ts` |
 | Webhook falso | Meta: `X-Hub-Signature-256`. n8n: HMAC com timestamp ±5 min. Cron: Bearer `CRON_SECRET`. Sem segredo, a rota falha fechada | `lib/agent-auth.ts`, `lib/wa-inbound.ts` |
 | Replay | Dedup por wamid (WhatsApp). Assinatura do n8n vale uma vez (`ReplayGuard`). Cooldown de 2 min por loja no sync de avaliações | `lib/agent-auth.ts`, `lib/rate-limit.ts` |
+| SSRF pelo `audioUrl` | Só link assinado do Storage deste projeto: https, host exato, sem redirect, até 2 MB | `lib/agent-audio.ts` |
 | CSRF no painel | `Sec-Fetch-Site`/`Origin` conferidos nos POST com cookie. Cookies `sameSite=lax` | `lib/request-origin.ts` |
 | Número sequestrado | Posse comprovada por código de 6 dígitos atrelado ao número (só o hash fica salvo, 30 min). 5 tentativas por número a cada 30 min. Resposta sempre genérica | `lib/whatsapp-link.ts`, `lib/wa-inbound.ts` |
 | Abuso de custo | Limite por IP e por loja, teto de US$ por conversa e por loja/dia | `lib/rate-limit.ts`, `packages/llm/src/limits.ts` |

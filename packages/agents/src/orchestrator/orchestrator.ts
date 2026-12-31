@@ -50,11 +50,21 @@ export interface LoopLimits {
 
 export const DEFAULT_LOOP_LIMITS: LoopLimits = { maxSteps: 5, maxCostUsd: 0.05, timeoutMs: 45_000 };
 
+export type AudioHearing = { ok: true; text: string } | { ok: false; message: string };
+
+/** Baixa e transcreve `audioUrl`. Quem implementa valida a URL (nunca buscar host arbitrário). */
+export type AudioListener = (input: {
+  merchantId: string;
+  audioUrl: string;
+}) => Promise<AudioHearing>;
+
 export interface OrchestratorDeps {
   approvals: ApprovalService;
   conversations: ConversationStore;
   /** Substitui handlers padrão (T14 avaliações, T15 analista, T22 campanhas). */
   handlers?: Partial<Record<Intent, IntentHandler>>;
+  /** Sem ele, `audioUrl` recebe um pedido para mandar por escrito. */
+  listen?: AudioListener;
   historySize?: number;
   limits?: Partial<LoopLimits>;
   now?: () => Date;
@@ -179,7 +189,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       if (!parsed.success) {
         throw new InvalidAgentRequest(parsed.error.issues.map((i) => i.message).join('; '));
       }
-      const request = parsed.data;
+      let request = parsed.data;
       const conversation = await deps.conversations.open({
         merchantId: request.merchantId,
         channel: request.channel,
@@ -189,9 +199,18 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
 
       let route: RouteDecision = { intent: 'conversa', source: 'fallback' };
       let out: HandlerOutput;
+      let echo = '';
       try {
+        let heard: AudioHearing | undefined;
         if (request.audioUrl && !request.text) {
-          out = { text: MESSAGES.audioSoon };
+          heard = deps.listen
+            ? await deps.listen({ merchantId: request.merchantId, audioUrl: request.audioUrl })
+            : { ok: false, message: MESSAGES.audioSoon };
+          // Daqui em diante a fala vale o mesmo que uma mensagem escrita (dado não confiável).
+          if (heard.ok) request = { ...request, text: heard.text };
+        }
+        if (heard && !heard.ok) {
+          out = { text: heard.message };
         } else {
           route = await routeIntent({
             merchantId: request.merchantId,
@@ -205,6 +224,9 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
             conversationId: conversation.id,
             history: conversation.history,
           });
+          // O dono vê o que foi entendido antes da resposta. O eco não entra no histórico: turno
+          // do assistente vai ao modelo sem máscara, e a fala já está no turno do usuário.
+          if (heard) echo = `Entendi: "${heard.text}"\n\n`;
         }
       } catch (err) {
         if (err instanceof CostLimitError) out = { text: err.userMessage };
@@ -225,7 +247,7 @@ export function createOrchestrator(deps: OrchestratorDeps): Orchestrator {
       );
 
       return {
-        text: out.text,
+        text: `${echo}${out.text}`,
         approvals: out.approvals ?? [],
         attachments: out.attachments ?? [],
         intent: route.intent,

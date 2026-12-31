@@ -457,7 +457,14 @@ async function handleText(
     if (res.intent === 'avaliacoes' && member.role !== 'owner') return out;
     for (const ref of res.approvals.slice(0, 3)) {
       const approval = await backend.approvals.get(ref.id, member.merchantId);
-      if (approval) out.push(...(await approvalReplies(from, member, approval, deps, ref.summary)));
+      if (!approval) continue;
+      let body = ref.summary;
+      if (approval.kind === PROMO_CREATE) {
+        // O resumo cita até 5 itens; o painel mostra todos, com a margem de cada um.
+        const link = panelLink(deps.env ?? process.env, `/aprovacoes/${approval.id}`);
+        body = `${body.slice(0, MAX_APPROVAL_BODY - link.length - 1)} ${link}`;
+      }
+      out.push(...(await approvalReplies(from, member, approval, deps, body)));
     }
     return out;
   } catch (err) {

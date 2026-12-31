@@ -24,7 +24,7 @@ export const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
 export const MEDIA_HOSTS: ReadonlySet<string> = new Set(['lookaside.fbsbx.com']);
 
 /** Lê o corpo cortando no limite, sem carregar tudo antes de checar. */
-async function readCapped(res: Response, max: number): Promise<Uint8Array> {
+export async function readCapped(res: Response, max: number): Promise<Uint8Array> {
   if (!res.body) return new Uint8Array(0);
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];

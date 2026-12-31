@@ -330,6 +330,9 @@ describe('campanha pelo WhatsApp', () => {
     const r = await send([text(OWNER, ask)], d);
     const approve = r.replies.flatMap((x) => x.buttons ?? []).find((b) => b.title === 'Aprovar');
     expect(approve?.id).toMatch(/^approve:/);
+    expect(r.replies.find((x) => x.buttons)?.text).toContain(
+      'https://socio.example.com/aprovacoes/',
+    );
     expect(await state.ifood.listPromotions(DEMO_MERCHANT_ID)).toHaveLength(0);
 
     const done = await send([button(OWNER, approve?.id as string)], d);
