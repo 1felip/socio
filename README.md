@@ -1,3 +1,7 @@
+<p align="center">
+  <img src=".github/icon.png" alt="Sócio" width="140">
+</p>
+
 # Sócio
 
 Agente de IA que opera a loja de um pequeno restaurante parceiro do iFood pelo WhatsApp: cadastra o cardápio por foto, responde avaliações, explica as vendas e manda um briefing diário em áudio, sempre com aprovação do dono.
